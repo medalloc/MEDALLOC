@@ -48,7 +48,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setLoading(false);
           },
           (error) => {
-            console.error("Error fetching user data:", error);
             const permissionError = new FirestorePermissionError({
               path: userDocRef.path,
               operation: 'get',
