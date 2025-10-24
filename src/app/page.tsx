@@ -13,6 +13,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { auth, db } from '@/lib/firebase';
 import placeholderImage from '@/lib/placeholder-images.json';
 import { Loader2 } from 'lucide-react';
+import { errorEmitter } from '@/lib/error-emitter';
+import { FirestorePermissionError } from '@/lib/errors';
 
 export default function LoginPage() {
   const { user, loading } = useAuth();
@@ -33,10 +35,10 @@ export default function LoginPage() {
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
       const additionalUserInfo = getAdditionalUserInfo(result);
+      const userDocRef = doc(db, 'users', user.uid);
 
       if (additionalUserInfo?.isNewUser) {
-        // Create a new user document in Firestore
-        await setDoc(doc(db, 'users', user.uid), {
+        const newUser = {
           uid: user.uid,
           displayName: user.displayName,
           email: user.email,
@@ -44,14 +46,33 @@ export default function LoginPage() {
           role: 'user',
           createdAt: serverTimestamp(),
           lastLogin: serverTimestamp(),
-        });
+        };
+        // Create a new user document in Firestore
+        setDoc(userDocRef, newUser)
+          .catch(error => {
+            const permissionError = new FirestorePermissionError({
+              path: userDocRef.path,
+              operation: 'create',
+              requestResourceData: newUser,
+            });
+            errorEmitter.emit('permission-error', permissionError);
+          });
         toast({
           title: 'Account Created',
           description: 'Welcome to MedAlloc!',
         });
       } else {
+        const updateData = { lastLogin: serverTimestamp() };
         // Update last login time for existing user
-        await setDoc(doc(db, 'users', user.uid), { lastLogin: serverTimestamp() }, { merge: true });
+        setDoc(userDocRef, updateData, { merge: true })
+          .catch(error => {
+            const permissionError = new FirestorePermissionError({
+              path: userDocRef.path,
+              operation: 'update',
+              requestResourceData: updateData
+            });
+            errorEmitter.emit('permission-error', permissionError);
+          });
       }
       
       router.push('/dashboard');

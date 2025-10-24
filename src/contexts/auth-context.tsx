@@ -3,10 +3,13 @@
 import { createContext, useEffect, useState, ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 
 import { auth, db } from '@/lib/firebase';
 import { Loader2 } from 'lucide-react';
+import { FirebaseErrorListener } from '@/components/firebase-error-listener';
+import { errorEmitter } from '@/lib/error-emitter';
+import { FirestorePermissionError } from '@/lib/errors';
 
 interface UserData {
   role: string;
@@ -34,24 +37,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setUser(user);
       if (user) {
-        // Listen for real-time updates to the user document
         const userDocRef = doc(db, 'users', user.uid);
-        const unsubDoc = onSnapshot(userDocRef, (docSnap) => {
-          if (docSnap.exists()) {
-            setUserData(docSnap.data() as UserData);
-          } else {
-            setUserData(null);
+        const unsubDoc = onSnapshot(userDocRef, 
+          (docSnap) => {
+            if (docSnap.exists()) {
+              setUserData(docSnap.data() as UserData);
+            } else {
+              setUserData(null);
+            }
+            setLoading(false);
+          },
+          (error) => {
+            console.error("Error fetching user data:", error);
+            const permissionError = new FirestorePermissionError({
+              path: userDocRef.path,
+              operation: 'get',
+            });
+            errorEmitter.emit('permission-error', permissionError);
+            setLoading(false);
           }
-          setLoading(false);
-        });
-        return () => unsubDoc(); // Cleanup snapshot listener
+        );
+        return () => unsubDoc();
       } else {
         setUserData(null);
         setLoading(false);
       }
     });
 
-    return () => unsubscribe(); // Cleanup auth state listener
+    return () => unsubscribe();
   }, []);
 
   const value = { user, userData, loading };
@@ -63,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 <Loader2 className="h-12 w-12 animate-spin text-primary" />
             </div>
         ) : children}
+        <FirebaseErrorListener />
     </AuthContext.Provider>
   );
 }
