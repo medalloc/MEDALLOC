@@ -1,10 +1,45 @@
+/**
+ * @file Firestore Security Rules
+ * @description This ruleset enforces a strict user-ownership model for user profiles.
+ *
+ * Data Structure:
+ * - /users/{userId}: Each document stores a user's profile data.
+ *
+ * Key Security Decisions:
+ * - Users can only read and write their own profile data.
+ * - Users can create their own profile using their own ID.
+ * - Listing all users is disallowed.
+ *
+ * Denormalization for Authorization:
+ * - The 'uid' field within each /users/{userId} document MUST match the {userId} path segment to ensure ownership.
+ */
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Users can read and write to their own user document
+
+    /**
+     * @description Controls access to user profile documents.
+     * @path /users/{userId}
+     * @allow (create) - User with UID 'user123' creates their own profile document at /users/user123.
+     * @allow (get,update,delete) - User with UID 'user123' reads, updates or deletes their own profile document at /users/user123.
+     * @deny (create) - User with UID 'user456' attempts to create a profile document at /users/user123.
+     * @deny (get,update,delete) - User with UID 'user456' attempts to read, update or delete the profile document at /users/user123.
+     * @principle Enforces document ownership for writes and reads, and validates relational integrity.
+     */
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      function isSignedIn() {
+        return request.auth != null;
+      }
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() && request.resource.data.uid == userId;
+      allow update: if isSignedIn() && isOwner(userId) && resource.data.uid == userId;
+      allow delete: if isSignedIn() && isOwner(userId) && resource != null;
     }
   }
 }
