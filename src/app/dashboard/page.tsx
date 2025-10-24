@@ -1,39 +1,30 @@
 'use client';
 
 import { useAuth } from '@/hooks/use-auth';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
 
-export default function DashboardPage() {
-  const { user, userData } = useAuth();
+export default function DashboardRedirectPage() {
+  const { userData, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && userData) {
+      const { role } = userData;
+      if (role === 'admin') {
+        router.replace('/dashboard/admin');
+      } else if (role === 'hospital') {
+        router.replace('/dashboard/hospital');
+      } else {
+        router.replace('/dashboard/user');
+      }
+    }
+  }, [userData, loading, router]);
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Welcome</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">
-            {user?.displayName || 'User'}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            You are logged in with the role: <span className="font-semibold capitalize">{userData?.role || 'N/A'}</span>
-          </p>
-        </CardContent>
-      </Card>
-      <Card className="col-span-1 lg:col-span-3">
-        <CardHeader>
-          <CardTitle>Dashboard Overview</CardTitle>
-          <CardDescription>
-            Your hospital bed management dashboard is ready. More features coming soon!
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pl-2">
-            <div className="p-6 text-center text-muted-foreground">
-                <p>Content area for charts and statistics.</p>
-            </div>
-        </CardContent>
-      </Card>
+    <div className="h-screen w-screen flex items-center justify-center bg-background fixed top-0 left-0">
+      <Loader2 className="h-12 w-12 animate-spin text-primary" />
     </div>
   );
 }
