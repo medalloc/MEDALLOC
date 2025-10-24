@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { Loader2 } from 'lucide-react';
 import { UserNav } from '@/components/user-nav';
 import { Icons } from '@/components/icons';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function DashboardLayout({
   children,
@@ -41,6 +42,7 @@ export default function DashboardLayout({
             <span className="font-headline font-bold text-foreground">MEDALLOC</span>
           </a>
           <div className="ml-auto flex items-center gap-4">
+            <ThemeToggle />
             <UserNav />
           </div>
         </nav>
