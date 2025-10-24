@@ -2,6 +2,7 @@
 
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { LogOut, User as UserIcon } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
@@ -19,7 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 export function UserNav() {
-  const { user, userData } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
 
   const handleSignOut = async () => {
@@ -33,7 +34,7 @@ export function UserNav() {
 
   const getInitials = (name: string | null | undefined) => {
     if (!name) return 'U';
-    return name.split(' ').map((n) => n[0]).join('');
+    return name.split(' ').map((n) => n[0]).join('').toUpperCase();
   }
 
   return (
@@ -57,10 +58,12 @@ export function UserNav() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem>
-            <UserIcon className="mr-2 h-4 w-4" />
-            <span>Profile</span>
-          </DropdownMenuItem>
+          <Link href="/dashboard/profile" passHref>
+            <DropdownMenuItem>
+              <UserIcon className="mr-2 h-4 w-4" />
+              <span>Profile</span>
+            </DropdownMenuItem>
+          </Link>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleSignOut}>
