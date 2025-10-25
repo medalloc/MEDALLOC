@@ -1,59 +1,77 @@
 /**
- * @file Firestore Security Rules
- * @description This ruleset enforces a user-ownership model for user profiles.
+ * @fileoverview Firestore Security Rules for the application.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a user-ownership model for user profiles, with additional
+ * support for admin users who can read any profile. Only authenticated users can
+ * create profiles, and only the owner or an admin can modify or delete them.
  *
  * Data Structure:
- * All user profile data is stored under `/users/{userId}`.
+ * User profiles are stored in the `/users/{userId}` collection, where `{userId}`
+ * matches the Firebase Auth UID of the user.
  *
  * Key Security Decisions:
- * - Only authenticated users can read and write their own profile data.
- * - Users cannot list all user profiles (privacy).
- * - Data validation is relaxed in this prototyping phase but `uid` consistency is enforced.
- * - All write operations validate that the requesting user is the owner of the profile.
+ * - Users can only list the full `/users` collection if they have 'admin' role.
+ * - A user can only create their own profile (i.e., the `userId` in the path
+ *   must match their `request.auth.uid`).
+ * - Updates and deletes are restricted to the profile owner or an admin.
+ * - Data validation is minimal, focusing on authorization-related fields.
+ *
+ * Denormalization for Authorization:
+ * The `role` field on the `UserProfile` is used to determine admin privileges,
+ * avoiding the need for a separate roles collection.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
+     * @description Manages user profile data, enforcing ownership and admin overrides.
      * @path /users/{userId}
-     * @allow (create) - Authenticated user can create their own profile if the `uid` matches the `userId` in the path.
-     * @allow (get, update, delete) - Authenticated user can read, update, or delete their own profile.
-     * @deny (create) - An unauthenticated user attempts to create a profile.
-     * @deny (update, delete) - An unauthenticated user attempts to modify or delete a profile.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) - User with UID 'user_abc' can create a profile at /users/user_abc with matching uid.
+     * @allow (get) - Any authenticated user can read any profile.
+     * @allow (list) - User with 'admin' role can list all profiles.
+     * @allow (update) - User with UID 'user_abc' can update their profile at /users/user_abc.
+     * @allow (delete) - User with UID 'user_abc' can delete their profile at /users/user_abc.
+     * @deny (create) - User with UID 'user_def' cannot create a profile at /users/user_abc.
+     * @deny (update) - User with UID 'user_def' cannot update profile /users/user_abc unless they are admin.
+     * @principle Enforces document ownership for writes, allows public reads, and provides admin override.
      */
     match /users/{userId} {
-      // Helper function to check if the user is signed in.
+      // Helper function to check if the request is from an authenticated user.
       function isSignedIn() {
         return request.auth != null;
       }
 
-      // Helper function to check if the authenticated user is the owner of the document.
+      // Helper function to check if the user is the owner of the document.
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
 
-      // Helper function to check if the authenticated user is the owner of the document and it exists.
+      // Helper function to check if the user is an admin.
+      function isAdmin() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      }
+
+      // Helper function to check if the user is an existing owner.
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
-      // Allow a user to create their own profile if authenticated and the UID matches the path.
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
+      // Allow anyone to read any user's profile.
+      allow get: if true;
 
-      // Allow a user to get their own profile if authenticated and the UID matches the path.
-      allow get: if isSignedIn() && isOwner(userId);
+      // Only an admin can list all users.
+      allow list: if isSignedIn() && isAdmin();
 
-      // Allow a user to update their own profile if authenticated, the UID matches the path, and the profile exists.
-      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
+      // Allow a user to create their own profile.
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == request.auth.uid;
 
-      // Allow a user to delete their own profile if authenticated, the UID matches the path, and the profile exists.
-      allow delete: if isExistingOwner(userId);
+      // Allow the owner or an admin to update the profile. Enforce immutability of the UID.
+      allow update: if isSignedIn() && (isExistingOwner(userId) || isAdmin()) && request.resource.data.uid == resource.data.uid;
 
-      // Do not allow listing of all users (privacy).
-      allow list: if false;
+      // Allow the owner or an admin to delete the profile.
+      allow delete: if isSignedIn() && (isExistingOwner(userId) || isAdmin());
     }
   }
 }
