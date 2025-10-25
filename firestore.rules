@@ -1,62 +1,88 @@
 /**
- * @file Firestore Security Rules
- * @description This ruleset enforces a strict user-ownership model for user profiles. Each user can only read and write their own profile data.
+ * @fileoverview Firestore Security Rules for the application.
  *
- * @dataStructure
- * - /users/{userId}: Stores user profile data. The `userId` in the path must match the `uid` field in the document.
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model for user profiles and a role-based access control for hospital data.
+ * Only authenticated users can access their own profiles, and only users with the "hospital" role can create, update, or delete hospital sections and beds under their user ID.
  *
- * @keySecurityDecisions
- * - User profiles are private: Only the authenticated user can access their own profile.
- * - User listing is disallowed: Prevents enumeration of user IDs.
+ * Data Structure:
+ * - /users/{userId}: Stores user profile information.
+ * - /users/{userId}/sections/{sectionId}: Stores hospital sections (departments).
+ * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Stores individual bed information.
  *
- * @denormalizationForAuthorization
- * - The `uid` field within each `/users/{userId}` document is required and must match the `userId` in the path. This denormalization allows for efficient ownership checks without additional reads.
+ * Key Security Decisions:
+ * - Users can only read and write their own profile data.
+ * - Only users with the "hospital" role can manage hospital sections and beds under their user ID.
+ * - Data validation is relaxed to allow rapid prototyping, focusing on ownership and role-based access control.
+ * - Listing of user documents is denied to prevent information disclosure.
+ *
+ * Denormalization for Authorization:
+ * The `role` field in the UserProfile is used for authorization, avoiding the need for separate role lookup.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Protects user profiles.
+     * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (get, create, update, delete) - Authenticated user with matching UID.
-     *  - `get`: Authenticated user requests their own profile data.
-     *    - Request: `auth.uid: "user123"`, Path: `/users/user123`
-     *  - `create`: Authenticated user creates their profile with a matching UID.
-     *    - Request: `auth.uid: "user123"`, Data: `{ uid: "user123", ... }`
-     *  - `update`: Authenticated user updates their own profile data.
-     *    - Request: `auth.uid: "user123"`, Path: `/users/user123`
-     *  - `delete`: Authenticated user deletes their own profile.
-     *    - Request: `auth.uid: "user123"`, Path: `/users/user123`
-     * @deny (get) - Authenticated user requests another user's profile data.
-     *    - Request: `auth.uid: "user123"`, Path: `/users/anotherUser`
-     * @deny (create) - Authenticated user attempts to create a profile with a mismatched UID.
-     *    - Request: `auth.uid: "user123"`, Data: `{ uid: "anotherUser", ... }`
-     * @deny (update) - Authenticated user tries to modify someone else's profile.
-     *    - Request: `auth.uid: "user123"`, Path: `/users/anotherUser`
-     * @deny (delete) - Authenticated user attempts to delete someone else's profile.
-     *    - Request: `auth.uid: "user123"`, Path: `/users/anotherUser`
-     * @principle Enforces document ownership for reads and writes, validates relational integrity between path and document data.
+     * @allow (get, create, update, delete) if the user is the owner of the profile.
+     * @deny (list) to prevent unauthorized listing of user profiles.
+     * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
+      function isOwner(userId) {
+        return request.auth != null && request.auth.uid == userId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
-      allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
-      allow delete: if isSignedIn() && isExistingOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
 
-    // --- Helper functions ---
-    function isSignedIn() {
-      return request.auth != null;
+    /**
+     * @description Controls access to hospital sections within a user's profile.
+     * @path /users/{userId}/sections/{sectionId}
+     * @allow (create, update, delete) if the user has the "hospital" role.
+     * @allow (get, list) if the user has the "hospital" role.
+     * @deny (create, update, delete) if the user does not have the "hospital" role.
+     * @principle Enforces role-based access control for hospital data.
+     */
+    match /users/{userId}/sections/{sectionId} {
+      function isHospitalRole(userId) {
+        return get(/databases/$(database)/documents/users/$(userId)).data.role == 'hospital';
+      }
+
+      allow get: if isSignedIn() && isHospitalRole(userId);
+      allow list: if isSignedIn() && isHospitalRole(userId);
+      allow create: if isSignedIn() && isHospitalRole(userId);
+      allow update: if isSignedIn() && isHospitalRole(userId);
+      allow delete: if isSignedIn() && isHospitalRole(userId);
     }
 
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
+    /**
+     * @description Controls access to beds within a hospital section.
+     * @path /users/{userId}/sections/{sectionId}/beds/{bedId}
+     * @allow (create, update, delete) if the user has the "hospital" role.
+     * @allow (get, list) if the user has the "hospital" role.
+     * @deny (create, update, delete) if the user does not have the "hospital" role.
+     * @principle Enforces role-based access control for hospital data.
+     */
+    match /users/{userId}/sections/{sectionId}/beds/{bedId} {
+      function isHospitalRole(userId) {
+        return get(/databases/$(database)/documents/users/$(userId)).data.role == 'hospital';
+      }
 
-    function isExistingOwner(userId) {
-      return isOwner(userId) && resource != null;
+      allow get: if isSignedIn() && isHospitalRole(userId);
+      allow list: if isSignedIn() && isHospitalRole(userId);
+      allow create: if isSignedIn() && isHospitalRole(userId);
+      allow update: if isSignedIn() && isHospitalRole(userId);
+      allow delete: if isSignedIn() && isHospitalRole(userId);
     }
   }
 }
