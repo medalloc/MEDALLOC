@@ -1,34 +1,27 @@
 /**
  * @file Firestore Security Rules
- * @description This ruleset enforces a strict user-ownership model for user profiles. Each user can only read and write their own profile data.
+ * @description This ruleset enforces a user-ownership model for user profiles.
  *
  * Data Structure:
- * - All user profile data is stored under the `/users/{userId}` path.
+ * All user profile data is stored under `/users/{userId}`.
  *
  * Key Security Decisions:
- * - Users can only read their own profile.
- * - Users can only create their profile with a matching user ID.
- * - Users can only update and delete their own profile, but only if the profile exists.
- * - Listing all users is disallowed.
- *
- * Denormalization for Authorization:
- * - The `uid` field inside the UserProfile document must match the `{userId}` in the path. This redundancy is validated on create and enforced as immutable on update.
+ * - Only authenticated users can read and write their own profile data.
+ * - Users cannot list all user profiles (privacy).
+ * - Data validation is relaxed in this prototyping phase but `uid` consistency is enforced.
+ * - All write operations validate that the requesting user is the owner of the profile.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Manages access to user profiles.
+     * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (get) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can read their profile.
-     * @allow (create) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can create their profile.
-     * @allow (update) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can update their existing profile.
-     * @allow (delete) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can delete their existing profile.
-     * @deny (get) User 'anotherUser' cannot read User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
-     * @deny (create) User 'anotherUser' cannot create User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
-     * @deny (update) User 'anotherUser' cannot update User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
-     * @deny (delete) User 'anotherUser' cannot delete User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
+     * @allow (create) - Authenticated user can create their own profile if the `uid` matches the `userId` in the path.
+     * @allow (get, update, delete) - Authenticated user can read, update, or delete their own profile.
+     * @deny (create) - An unauthenticated user attempts to create a profile.
+     * @deny (update, delete) - An unauthenticated user attempts to modify or delete a profile.
      * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
@@ -37,22 +30,30 @@ service cloud.firestore {
         return request.auth != null;
       }
 
-      // Helper function to check if the user is the owner of the document.
+      // Helper function to check if the authenticated user is the owner of the document.
       function isOwner(userId) {
-        return isSignedIn() && request.auth.uid == userId;
+        return request.auth.uid == userId;
       }
 
-      // Helper function to check if the user is the owner of the existing document
+      // Helper function to check if the authenticated user is the owner of the document and it exists.
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
-      allow get: if isOwner(userId);
-      allow list: if false;
+      // Allow a user to create their own profile if authenticated and the UID matches the path.
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
 
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+      // Allow a user to get their own profile if authenticated and the UID matches the path.
+      allow get: if isSignedIn() && isOwner(userId);
+
+      // Allow a user to update their own profile if authenticated, the UID matches the path, and the profile exists.
       allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
+
+      // Allow a user to delete their own profile if authenticated, the UID matches the path, and the profile exists.
       allow delete: if isExistingOwner(userId);
+
+      // Do not allow listing of all users (privacy).
+      allow list: if false;
     }
   }
 }
