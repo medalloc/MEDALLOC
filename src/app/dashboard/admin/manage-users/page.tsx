@@ -229,7 +229,7 @@ export default function ManageUsersPage() {
             <Button onClick={handleSearch}><Search className="mr-2 h-4 w-4" /> Search</Button>
           </div>
           <Tabs value={activeTab} onValueChange={handleTabChange}>
-            <TabsList>
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="user">Users</TabsTrigger>
               <TabsTrigger value="hospital">Hospitals</TabsTrigger>
               <TabsTrigger value="admin">Admins</TabsTrigger>
