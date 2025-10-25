@@ -71,29 +71,53 @@ export default function HospitalDashboardPage() {
         const sectionsQuery = query(sectionsCollection);
 
         const unsubscribe = onSnapshot(sectionsQuery, (sectionsSnapshot) => {
-            const promises = sectionsSnapshot.docs.map(async (sectionDoc) => {
-                const sectionData = sectionDoc.data();
-                const bedsCollection = collection(sectionDoc.ref, 'beds');
-                const bedsQuery = query(bedsCollection);
-                const bedsSnapshot = await getDocs(bedsQuery);
-                const beds = bedsSnapshot.docs.map(bedDoc => ({
-                    id: bedDoc.id,
-                    ...bedDoc.data()
-                } as Bed));
-                
-                return {
-                    id: sectionDoc.id,
-                    name: sectionData.name,
-                    totalBeds: sectionData.totalBeds,
-                    availableBeds: sectionData.availableBeds,
-                    beds: beds.sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1])),
+            const sectionsData: { [key: string]: Section } = {};
+            
+            sectionsSnapshot.forEach(doc => {
+                const data = doc.data();
+                sectionsData[doc.id] = {
+                    id: doc.id,
+                    name: data.name,
+                    totalBeds: data.totalBeds,
+                    availableBeds: data.availableBeds,
+                    beds: []
                 };
             });
 
-            Promise.all(promises).then(sectionsData => {
-                setSections(sectionsData);
-                setLoading(false);
+            const sectionIds = Object.keys(sectionsData);
+            if (sectionIds.length === 0) {
+              setSections([]);
+              setLoading(false);
+              return;
+            }
+
+            const unsubscribes: (() => void)[] = [];
+
+            sectionIds.forEach(sectionId => {
+                const bedsCollection = collection(db, 'users', user.uid, 'sections', sectionId, 'beds');
+                const bedsQuery = query(bedsCollection);
+                const unsub = onSnapshot(bedsQuery, (bedsSnapshot) => {
+                    const beds = bedsSnapshot.docs.map(bedDoc => ({
+                        id: bedDoc.id,
+                        ...bedDoc.data()
+                    } as Bed));
+                    
+                    if (sectionsData[sectionId]) {
+                        sectionsData[sectionId].beds = beds.sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1]));
+                    }
+                    
+                    setSections(Object.values(sectionsData));
+                    setLoading(false);
+                }, (error) => {
+                    console.error(`Error fetching beds for section ${sectionId}:`, error);
+                });
+                unsubscribes.push(unsub);
             });
+            
+            setSections(Object.values(sectionsData));
+
+            return () => unsubscribes.forEach(unsub => unsub());
+
         }, (error) => {
             console.error("Error fetching sections: ", error);
             toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch sections.' });
@@ -129,30 +153,6 @@ export default function HospitalDashboardPage() {
                 transaction.update(sectionDocRef, { availableBeds: availableBeds });
             });
             
-            // Optimistically update UI
-             setSections(prevSections => prevSections.map(section => {
-                if (section.id === sectionId) {
-                    let availableBeds = section.availableBeds;
-                    if (currentStatus === 'available' && newStatus !== 'available') {
-                         availableBeds = Math.max(0, availableBeds - 1);
-                    } else if (currentStatus !== 'available' && newStatus === 'available') {
-                        availableBeds = Math.min(section.totalBeds, availableBeds + 1);
-                    }
-                    
-                    return {
-                        ...section,
-                        availableBeds: availableBeds,
-                        beds: section.beds.map(bed => {
-                            if (bed.id === bedId) {
-                                return { ...bed, status: newStatus };
-                            }
-                            return bed;
-                        })
-                    };
-                }
-                return section;
-            }));
-
         } catch (error) {
             console.error("Error updating bed status: ", error);
             toast({
@@ -205,7 +205,7 @@ export default function HospitalDashboardPage() {
                         </CardHeader>
                         <CardContent>
                              <TooltipProvider>
-                                <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-6 xl:grid-cols-10 gap-2">
+                                <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-7 xl:grid-cols-10 gap-2">
                                     {section.beds.map(bed => {
                                         const config = bedStatusConfig[bed.status];
                                         const Icon = config.icon;
@@ -246,3 +246,5 @@ export default function HospitalDashboardPage() {
     </div>
   );
 }
+
+    
