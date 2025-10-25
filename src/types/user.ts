@@ -29,4 +29,7 @@ export interface Bed {
   id: string;
   bedNumber: string;
   status: 'available' | 'booked' | 'cleaning';
+  patientName?: string;
+  patientEmail?: string;
+  patientUid?: string;
 }

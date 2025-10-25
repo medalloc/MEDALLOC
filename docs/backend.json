@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "UserProfile": {
@@ -84,6 +85,19 @@
         "status": {
           "type": "string",
           "enum": ["available", "booked", "cleaning"]
+        },
+        "patientName": {
+          "type": "string",
+          "description": "Name of the patient occupying the bed."
+        },
+        "patientEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Email of the patient occupying the bed."
+        },
+        "patientUid": {
+          "type": "string",
+          "description": "UID of the patient occupying the bed."
         }
       },
       "required": ["bedNumber", "status"]

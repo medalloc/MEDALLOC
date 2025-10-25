@@ -1,30 +1,25 @@
 
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, runTransaction, getDocs, query } from 'firebase/firestore';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Bed, BedDouble, BedSingle } from 'lucide-react';
+import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, updateDoc } from 'firebase/firestore';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Bed, BedDouble, BedSingle, Loader2, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { UserProfile, Bed as BedType, HospitalSection } from '@/types/user';
 
-interface Bed {
-  id: string;
-  bedNumber: string;
-  status: 'available' | 'booked' | 'cleaning';
-}
 
-interface Section {
-  id: string;
-  name: string;
-  totalBeds: number;
-  availableBeds: number;
-  beds: Bed[];
+interface Section extends HospitalSection {
+  beds: BedType[];
 }
 
 const bedStatusConfig = {
@@ -48,17 +43,116 @@ const bedStatusConfig = {
   },
 };
 
-const nextStatus: Record<Bed['status'], Bed['status']> = {
+const nextStatus: Record<BedType['status'], BedType['status']> = {
   available: 'booked',
   booked: 'cleaning',
   cleaning: 'available',
 };
+
+function BookingDialog({
+  isOpen,
+  onClose,
+  onBook,
+  bed,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onBook: (user: UserProfile) => void;
+  bed: BedType | null;
+}) {
+  const [email, setEmail] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchResult, setSearchResult] = useState<UserProfile | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const { toast } = useToast();
+
+  const handleSearch = async () => {
+    if (!email) return;
+    setIsSearching(true);
+    setNotFound(false);
+    setSearchResult(null);
+    try {
+      const usersRef = collection(db, 'users');
+      const q = query(usersRef, where('email', '==', email));
+      const querySnapshot = await getDocs(q);
+      if (querySnapshot.empty) {
+        setNotFound(true);
+      } else {
+        const userData = querySnapshot.docs[0].data() as UserProfile;
+        setSearchResult({ ...userData, uid: querySnapshot.docs[0].id });
+      }
+    } catch (error) {
+      console.error('Error searching for user:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Search Error',
+        description: 'Could not perform user search.',
+      });
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleBook = () => {
+    if (searchResult) {
+      onBook(searchResult);
+    }
+  };
+  
+  useEffect(() => {
+      if (!isOpen) {
+          setEmail('');
+          setSearchResult(null);
+          setNotFound(false);
+      }
+  }, [isOpen])
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Book Bed: {bed?.bedNumber}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+            <div className="flex items-center gap-2">
+                <Input
+                    placeholder="Search patient by email..."
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                />
+                <Button onClick={handleSearch} disabled={isSearching}>
+                    {isSearching ? <Loader2 className="animate-spin" /> : <Search />}
+                </Button>
+            </div>
+            {notFound && <p className="text-sm text-center text-muted-foreground">No user found with that email.</p>}
+            {searchResult && (
+                <Card>
+                    <CardContent className="pt-6">
+                        <p><strong>Name:</strong> {searchResult.displayName}</p>
+                        <p><strong>Email:</strong> {searchResult.email}</p>
+                    </CardContent>
+                </Card>
+            )}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleBook} disabled={!searchResult}>
+            Book Bed
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 
 export default function HospitalDashboardPage() {
     const { user } = useAuth();
     const { toast } = useToast();
     const [sections, setSections] = useState<Section[]>([]);
     const [loading, setLoading] = useState(true);
+    const [bookingBed, setBookingBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
 
     useEffect(() => {
         if (!user) {
@@ -70,53 +164,27 @@ export default function HospitalDashboardPage() {
         const sectionsCollection = collection(db, 'users', user.uid, 'sections');
         const sectionsQuery = query(sectionsCollection);
 
-        const unsubscribe = onSnapshot(sectionsQuery, (sectionsSnapshot) => {
-            const sectionsData: { [key: string]: Section } = {};
-            
-            sectionsSnapshot.forEach(doc => {
-                const data = doc.data();
-                sectionsData[doc.id] = {
-                    id: doc.id,
-                    name: data.name,
-                    totalBeds: data.totalBeds,
-                    availableBeds: data.availableBeds,
-                    beds: []
+        const unsubscribe = onSnapshot(sectionsQuery, async (sectionsSnapshot) => {
+            const sectionsDataPromises = sectionsSnapshot.docs.map(async (sectionDoc) => {
+                const sectionData = sectionDoc.data() as HospitalSection;
+                const bedsCollection = collection(db, 'users', user.uid, 'sections', sectionDoc.id, 'beds');
+                const bedsQuery = query(bedsCollection);
+                const bedsSnapshot = await getDocs(bedsQuery);
+                const beds = bedsSnapshot.docs.map(bedDoc => ({
+                    id: bedDoc.id,
+                    ...bedDoc.data()
+                } as BedType)).sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1]));
+
+                return {
+                    id: sectionDoc.id,
+                    ...sectionData,
+                    beds: beds
                 };
             });
 
-            const sectionIds = Object.keys(sectionsData);
-            if (sectionIds.length === 0) {
-              setSections([]);
-              setLoading(false);
-              return;
-            }
-
-            const unsubscribes: (() => void)[] = [];
-
-            sectionIds.forEach(sectionId => {
-                const bedsCollection = collection(db, 'users', user.uid, 'sections', sectionId, 'beds');
-                const bedsQuery = query(bedsCollection);
-                const unsub = onSnapshot(bedsQuery, (bedsSnapshot) => {
-                    const beds = bedsSnapshot.docs.map(bedDoc => ({
-                        id: bedDoc.id,
-                        ...bedDoc.data()
-                    } as Bed));
-                    
-                    if (sectionsData[sectionId]) {
-                        sectionsData[sectionId].beds = beds.sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1]));
-                    }
-                    
-                    setSections(Object.values(sectionsData));
-                    setLoading(false);
-                }, (error) => {
-                    console.error(`Error fetching beds for section ${sectionId}:`, error);
-                });
-                unsubscribes.push(unsub);
-            });
-            
-            setSections(Object.values(sectionsData));
-
-            return () => unsubscribes.forEach(unsub => unsub());
+            const resolvedSections = await Promise.all(sectionsDataPromises);
+            setSections(resolvedSections);
+            setLoading(false);
 
         }, (error) => {
             console.error("Error fetching sections: ", error);
@@ -128,44 +196,88 @@ export default function HospitalDashboardPage() {
     }, [user, toast]);
     
 
-    const handleBedStatusChange = async (sectionId: string, bedId: string, currentStatus: Bed['status']) => {
+    const handleBedStatusChange = async (sectionId: string, bed: BedType) => {
         if (!user) return;
         
+        const { id: bedId, status: currentStatus } = bed;
         const newStatus = nextStatus[currentStatus];
+
+        if (newStatus === 'booked') {
+            setBookingBed({ sectionId, bed });
+            return;
+        }
+
         const bedDocRef = doc(db, 'users', user.uid, 'sections', sectionId, 'beds', bedId);
         const sectionDocRef = doc(db, 'users', user.uid, 'sections', sectionId);
 
         try {
             await runTransaction(db, async (transaction) => {
                 const sectionDoc = await transaction.get(sectionDocRef);
-                if (!sectionDoc.exists()) {
-                    throw "Section does not exist!";
-                }
-
+                if (!sectionDoc.exists()) throw "Section does not exist!";
+                
                 let availableBeds = sectionDoc.data().availableBeds;
+                const updateData: Partial<BedType> = { status: newStatus };
+
                 if (currentStatus === 'available' && newStatus !== 'available') {
                     availableBeds = Math.max(0, availableBeds - 1);
                 } else if (currentStatus !== 'available' && newStatus === 'available') {
                     availableBeds = Math.min(sectionDoc.data().totalBeds, availableBeds + 1);
+                    // Clear patient info when bed becomes available
+                    updateData.patientName = undefined;
+                    updateData.patientEmail = undefined;
+                    updateData.patientUid = undefined;
                 }
                 
-                transaction.update(bedDocRef, { status: newStatus });
-                transaction.update(sectionDocRef, { availableBeds: availableBeds });
+                transaction.update(bedDocRef, updateData);
+                transaction.update(sectionDocRef, { availableBeds });
             });
-            
         } catch (error) {
             console.error("Error updating bed status: ", error);
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'Failed to update bed status.',
+            toast({ variant: 'destructive', title: 'Error', description: 'Failed to update bed status.' });
+        }
+    };
+    
+    const handleBookBed = async (patient: UserProfile) => {
+        if (!user || !bookingBed) return;
+
+        const { sectionId, bed } = bookingBed;
+        const bedDocRef = doc(db, 'users', user.uid, 'sections', sectionId, 'beds', bed.id);
+        const sectionDocRef = doc(db, 'users', user.uid, 'sections', sectionId);
+        
+        try {
+            await runTransaction(db, async (transaction) => {
+                const sectionDoc = await transaction.get(sectionDocRef);
+                if (!sectionDoc.exists()) throw "Section does not exist!";
+
+                let availableBeds = sectionDoc.data().availableBeds - 1;
+                
+                transaction.update(bedDocRef, { 
+                    status: 'booked',
+                    patientName: patient.displayName,
+                    patientEmail: patient.email,
+                    patientUid: patient.uid
+                });
+                transaction.update(sectionDocRef, { availableBeds: Math.max(0, availableBeds) });
             });
+
+            toast({ title: 'Success', description: `Bed ${bed.bedNumber} booked for ${patient.displayName}.` });
+        } catch (error) {
+            console.error("Error booking bed:", error);
+            toast({ variant: 'destructive', title: 'Error', description: 'Failed to book bed.' });
+        } finally {
+            setBookingBed(null);
         }
     };
 
-
   return (
-    <div className="p-4 md:p-8 pt-6 space-y-6">
+    <>
+      <BookingDialog 
+        isOpen={!!bookingBed}
+        onClose={() => setBookingBed(null)}
+        onBook={handleBookBed}
+        bed={bookingBed?.bed ?? null}
+      />
+      <div className="p-4 md:p-8 pt-6 space-y-6">
         <div className="flex justify-between items-center">
             <div>
                 <h1 className="text-3xl font-bold">Bed Management Dashboard</h1>
@@ -213,7 +325,7 @@ export default function HospitalDashboardPage() {
                                             <Tooltip key={bed.id} delayDuration={100}>
                                                 <TooltipTrigger asChild>
                                                     <button
-                                                        onClick={() => handleBedStatusChange(section.id, bed.id, bed.status)}
+                                                        onClick={() => handleBedStatusChange(section.id, bed)}
                                                         className={cn(
                                                             "flex flex-col items-center justify-center aspect-square rounded-md border-2 transition-transform hover:scale-105",
                                                             config.color,
@@ -225,6 +337,12 @@ export default function HospitalDashboardPage() {
                                                 </TooltipTrigger>
                                                 <TooltipContent>
                                                     <p className="font-semibold">{bed.bedNumber} - {config.label}</p>
+                                                    {bed.status === 'booked' && bed.patientName && (
+                                                      <div className="text-xs">
+                                                          <p>Patient: {bed.patientName}</p>
+                                                          <p>Email: {bed.patientEmail}</p>
+                                                      </div>
+                                                    )}
                                                 </TooltipContent>
                                             </Tooltip>
                                         )
@@ -244,7 +362,6 @@ export default function HospitalDashboardPage() {
             </Card>
         )}
     </div>
+    </>
   );
 }
-
-    
