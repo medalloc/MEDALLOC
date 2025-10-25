@@ -3,19 +3,11 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/hooks/use-auth';
-import { SecondaryNav } from '@/components/secondary-nav';
-import type { NavItem } from '@/components/secondary-nav';
-
-const adminNavItems: NavItem[] = [
-  { label: 'Manage Users', href: '/dashboard/admin/manage-users' },
-];
 
 export default function AdminDashboardPage() {
     const { user, userData } = useAuth();
 
   return (
-    <>
-      <SecondaryNav navItems={adminNavItems} />
       <div className="p-4 md:p-8 pt-6">
         <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
           <Card>
@@ -46,6 +38,5 @@ export default function AdminDashboardPage() {
           </Card>
         </div>
       </div>
-    </>
   );
 }
