@@ -2,18 +2,9 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/hooks/use-auth';
-import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
 
 export default function AdminDashboardPage() {
-    const { user, userData, loading } = useAuth();
-    const router = useRouter();
-
-    useEffect(() => {
-        if (!loading && userData?.role !== 'admin') {
-            router.replace('/dashboard');
-        }
-    }, [userData, loading, router]);
+    const { user, userData } = useAuth();
 
   return (
     <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
