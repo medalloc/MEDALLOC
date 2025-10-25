@@ -1,3 +1,4 @@
+
 'use client';
 
 import Image from 'next/image';
@@ -48,7 +49,7 @@ export default function LoginPage() {
           lastLogin: serverTimestamp(),
         };
         // Create a new user document in Firestore
-        setDoc(userDocRef, newUser)
+        await setDoc(userDocRef, newUser)
           .catch(error => {
             const permissionError = new FirestorePermissionError({
               path: userDocRef.path,
@@ -62,9 +63,15 @@ export default function LoginPage() {
           description: 'Welcome to MedAlloc!',
         });
       } else {
-        const updateData = { lastLogin: serverTimestamp() };
-        // Update last login time for existing user
-        setDoc(userDocRef, updateData, { merge: true })
+        const userDoc = await getDoc(userDocRef);
+        const updateData: { lastLogin: any; role?: string } = { lastLogin: serverTimestamp() };
+
+        if (userDoc.exists() && !userDoc.data().role) {
+          updateData.role = 'user';
+        }
+
+        // Update last login time and role if needed for existing user
+        await setDoc(userDocRef, updateData, { merge: true })
           .catch(error => {
             const permissionError = new FirestorePermissionError({
               path: userDocRef.path,
@@ -120,7 +127,7 @@ export default function LoginPage() {
       <div className="flex flex-col items-center justify-center bg-background p-8">
         <div className="mx-auto flex w-full max-w-sm flex-col justify-center space-y-6">
           <div className="flex flex-col items-center space-y-2 text-center">
-            <Icons.logo className="h-12 w-12 text-primary" />
+            
             <h1 className="text-3xl font-bold font-headline">Welcome to MedAlloc</h1>
             <p className="text-muted-foreground">
               Sign in to manage and allocate hospital beds with ease.
