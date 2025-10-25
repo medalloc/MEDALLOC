@@ -4,9 +4,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, updateDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, Timestamp } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Bed, BedDouble, BedSingle, Loader2, Search } from 'lucide-react';
+import { Bed, BedDouble, BedSingle, Loader2, Search, Calendar as CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -16,6 +16,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { UserProfile, Bed as BedType, HospitalSection } from '@/types/user';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { format, addHours, startOfHour } from 'date-fns';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 
 interface Section extends HospitalSection {
@@ -49,6 +59,11 @@ const nextStatus: Record<BedType['status'], BedType['status']> = {
   cleaning: 'available',
 };
 
+const timeOptions = Array.from({ length: 24 }, (_, i) => {
+    const hour = i.toString().padStart(2, '0');
+    return `${hour}:00`;
+});
+
 function BookingDialog({
   isOpen,
   onClose,
@@ -57,7 +72,7 @@ function BookingDialog({
 }: {
   isOpen: boolean;
   onClose: () => void;
-  onBook: (user: UserProfile) => void;
+  onBook: (user: UserProfile, startDate: Date, endDate: Date) => void;
   bed: BedType | null;
 }) {
   const [email, setEmail] = useState('');
@@ -65,6 +80,15 @@ function BookingDialog({
   const [searchResult, setSearchResult] = useState<UserProfile | null>(null);
   const [notFound, setNotFound] = useState(false);
   const { toast } = useToast();
+
+  const defaultStartDate = startOfHour(new Date());
+  const defaultEndDate = addHours(defaultStartDate, 24);
+
+  const [startDate, setStartDate] = useState<Date | undefined>(defaultStartDate);
+  const [startTime, setStartTime] = useState(format(defaultStartDate, 'HH:00'));
+  const [endDate, setEndDate] = useState<Date | undefined>(defaultEndDate);
+  const [endTime, setEndTime] = useState(format(defaultEndDate, 'HH:00'));
+
 
   const handleSearch = async () => {
     if (!email) return;
@@ -92,11 +116,31 @@ function BookingDialog({
       setIsSearching(false);
     }
   };
+  
+  const handleDateTimeChange = () => {
+    const [startHour] = startTime.split(':').map(Number);
+    const finalStartDate = new Date(startDate || new Date());
+    finalStartDate.setHours(startHour, 0, 0, 0);
+
+    const [endHour] = endTime.split(':').map(Number);
+    const finalEndDate = new Date(endDate || new Date());
+    finalEndDate.setHours(endHour, 0, 0, 0);
+    
+    return { finalStartDate, finalEndDate };
+  }
 
   const handleBook = () => {
-    if (searchResult) {
-      onBook(searchResult);
+    const { finalStartDate, finalEndDate } = handleDateTimeChange();
+
+    if (!searchResult) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Please search and select a patient.'});
+      return;
     }
+    if (finalEndDate <= finalStartDate) {
+      toast({ variant: 'destructive', title: 'Error', description: 'End date and time must be after start date and time.' });
+      return;
+    }
+    onBook(searchResult, finalStartDate, finalEndDate);
   };
   
   useEffect(() => {
@@ -104,12 +148,16 @@ function BookingDialog({
           setEmail('');
           setSearchResult(null);
           setNotFound(false);
+          setStartDate(defaultStartDate);
+          setStartTime(format(defaultStartDate, 'HH:00'));
+          setEndDate(defaultEndDate);
+          setEndTime(format(defaultEndDate, 'HH:00'));
       }
   }, [isOpen])
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Book Bed: {bed?.bedNumber}</DialogTitle>
         </DialogHeader>
@@ -121,19 +169,77 @@ function BookingDialog({
                     onChange={(e) => setEmail(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 />
-                <Button onClick={handleSearch} disabled={isSearching}>
+                <Button onClick={handleSearch} disabled={isSearching} size="icon">
                     {isSearching ? <Loader2 className="animate-spin" /> : <Search />}
                 </Button>
             </div>
             {notFound && <p className="text-sm text-center text-muted-foreground">No user found with that email.</p>}
             {searchResult && (
                 <Card>
-                    <CardContent className="pt-6">
+                    <CardContent className="pt-6 text-sm">
                         <p><strong>Name:</strong> {searchResult.displayName}</p>
                         <p><strong>Email:</strong> {searchResult.email}</p>
                     </CardContent>
                 </Card>
             )}
+            
+             <div className="grid grid-cols-2 gap-4">
+                {/* Start Date/Time */}
+                <div className="space-y-2">
+                    <p className="text-sm font-medium">Start Date & Time</p>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant={"outline"}
+                                className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !startDate && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {startDate ? format(startDate, "PPP") : <span>Pick a date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                            <Calendar mode="single" selected={startDate} onSelect={setStartDate} initialFocus />
+                        </PopoverContent>
+                    </Popover>
+                    <Select value={startTime} onValueChange={setStartTime}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            {timeOptions.map(time => <SelectItem key={`start-${time}`} value={time}>{time}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                {/* End Date/Time */}
+                <div className="space-y-2">
+                    <p className="text-sm font-medium">End Date & Time</p>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant={"outline"}
+                                className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !endDate && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {endDate ? format(endDate, "PPP") : <span>Pick a date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                            <Calendar mode="single" selected={endDate} onSelect={setEndDate} initialFocus />
+                        </PopoverContent>
+                    </Popover>
+                    <Select value={endTime} onValueChange={setEndTime}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            {timeOptions.map(time => <SelectItem key={`end-${time}`} value={time}>{time}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+            </div>
+
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -154,13 +260,56 @@ export default function HospitalDashboardPage() {
     const [loading, setLoading] = useState(true);
     const [bookingBed, setBookingBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
 
+    const checkAndReleaseBeds = async (sectionsData: Section[]) => {
+      if (!user) return;
+      const now = new Date();
+      const batch = writeBatch(db);
+      let releasedCount = 0;
+
+      for (const section of sectionsData) {
+          for (const bed of section.beds) {
+              if (bed.status === 'booked' && bed.bookingEndDate) {
+                  const endDate = new Date(bed.bookingEndDate);
+                  if (now > endDate) {
+                      const bedDocRef = doc(db, 'users', user.uid, 'sections', section.id, 'beds', bed.id);
+                      batch.update(bedDocRef, { 
+                          status: 'available',
+                          patientName: undefined,
+                          patientEmail: undefined,
+                          patientUid: undefined,
+                          bookingStartDate: undefined,
+                          bookingEndDate: undefined,
+                      });
+
+                      // Also update section's available bed count
+                      const sectionDocRef = doc(db, 'users', user.uid, 'sections', section.id);
+                      batch.update(sectionDocRef, { availableBeds: section.availableBeds + 1 });
+                      releasedCount++;
+                  }
+              }
+          }
+      }
+
+      if (releasedCount > 0) {
+          try {
+              await batch.commit();
+              toast({
+                  title: "Beds Released",
+                  description: `${releasedCount} bed(s) have been automatically released as their booking period ended.`,
+              });
+          } catch (error) {
+              console.error("Error auto-releasing beds:", error);
+          }
+      }
+    };
+    
     useEffect(() => {
         if (!user) {
             setLoading(false);
             return;
         }
-
         setLoading(true);
+
         const sectionsCollection = collection(db, 'users', user.uid, 'sections');
         const sectionsQuery = query(sectionsCollection);
 
@@ -170,25 +319,26 @@ export default function HospitalDashboardPage() {
                 const bedsCollection = collection(db, 'users', user.uid, 'sections', sectionDoc.id, 'beds');
                 const bedsQuery = query(bedsCollection);
                 const bedsSnapshot = await getDocs(bedsQuery);
-                const beds = bedsSnapshot.docs.map(bedDoc => ({
-                    id: bedDoc.id,
-                    ...bedDoc.data()
-                } as BedType)).sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1]));
-
-                return {
-                    id: sectionDoc.id,
-                    ...sectionData,
-                    beds: beds
-                };
+                const beds = bedsSnapshot.docs.map(bedDoc => {
+                    const bedData = bedDoc.data();
+                    return {
+                        id: bedDoc.id,
+                        ...bedData,
+                        bookingStartDate: bedData.bookingStartDate?.toDate ? bedData.bookingStartDate.toDate().toISOString() : bedData.bookingStartDate,
+                        bookingEndDate: bedData.bookingEndDate?.toDate ? bedData.bookingEndDate.toDate().toISOString() : bedData.bookingEndDate,
+                    } as BedType;
+                }).sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1]));
+                return { id: sectionDoc.id, ...sectionData, beds };
             });
 
             const resolvedSections = await Promise.all(sectionsDataPromises);
             setSections(resolvedSections);
             setLoading(false);
-
+            // Check for expired beds after fetching new data
+            checkAndReleaseBeds(resolvedSections);
         }, (error) => {
             console.error("Error fetching sections: ", error);
-            toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch sections.' });
+            toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch hospital data.' });
             setLoading(false);
         });
 
@@ -216,16 +366,19 @@ export default function HospitalDashboardPage() {
                 if (!sectionDoc.exists()) throw "Section does not exist!";
                 
                 let availableBeds = sectionDoc.data().availableBeds;
-                const updateData: Partial<BedType> = { status: newStatus };
+                const updateData: Partial<BedType> & { [key: string]: any } = { status: newStatus };
 
-                if (currentStatus === 'available' && newStatus !== 'available') {
-                    availableBeds = Math.max(0, availableBeds - 1);
-                } else if (currentStatus !== 'available' && newStatus === 'available') {
+                if (currentStatus === 'booked' && newStatus === 'cleaning') {
+                    // Bed is being cleaned after booking, count remains unavailable for now.
+                    // Patient info is kept for reference until bed becomes available.
+                } else if (newStatus === 'available') {
                     availableBeds = Math.min(sectionDoc.data().totalBeds, availableBeds + 1);
                     // Clear patient info when bed becomes available
                     updateData.patientName = undefined;
                     updateData.patientEmail = undefined;
                     updateData.patientUid = undefined;
+                    updateData.bookingStartDate = undefined;
+                    updateData.bookingEndDate = undefined;
                 }
                 
                 transaction.update(bedDocRef, updateData);
@@ -237,7 +390,7 @@ export default function HospitalDashboardPage() {
         }
     };
     
-    const handleBookBed = async (patient: UserProfile) => {
+    const handleBookBed = async (patient: UserProfile, startDate: Date, endDate: Date) => {
         if (!user || !bookingBed) return;
 
         const { sectionId, bed } = bookingBed;
@@ -255,7 +408,9 @@ export default function HospitalDashboardPage() {
                     status: 'booked',
                     patientName: patient.displayName,
                     patientEmail: patient.email,
-                    patientUid: patient.uid
+                    patientUid: patient.uid,
+                    bookingStartDate: Timestamp.fromDate(startDate),
+                    bookingEndDate: Timestamp.fromDate(endDate),
                 });
                 transaction.update(sectionDocRef, { availableBeds: Math.max(0, availableBeds) });
             });
@@ -268,6 +423,11 @@ export default function HospitalDashboardPage() {
             setBookingBed(null);
         }
     };
+    
+    const formatBookingDate = (isoString?: string) => {
+        if (!isoString) return 'N/A';
+        return format(new Date(isoString), "MMM d, yyyy 'at' h:mm a");
+    }
 
   return (
     <>
@@ -335,12 +495,14 @@ export default function HospitalDashboardPage() {
                                                         <Icon className="h-5 w-5 md:h-6 md:w-6" />
                                                     </button>
                                                 </TooltipTrigger>
-                                                <TooltipContent>
+                                                <TooltipContent className="text-sm">
                                                     <p className="font-semibold">{bed.bedNumber} - {config.label}</p>
                                                     {bed.status === 'booked' && bed.patientName && (
-                                                      <div className="text-xs">
-                                                          <p>Patient: {bed.patientName}</p>
-                                                          <p>Email: {bed.patientEmail}</p>
+                                                      <div className="text-xs space-y-1 mt-2 border-t pt-2">
+                                                          <p><strong>Patient:</strong> {bed.patientName}</p>
+                                                          <p><strong>Email:</strong> {bed.patientEmail}</p>
+                                                          <p><strong>From:</strong> {formatBookingDate(bed.bookingStartDate)}</p>
+                                                          <p><strong>To:</strong> {formatBookingDate(bed.bookingEndDate)}</p>
                                                       </div>
                                                     )}
                                                 </TooltipContent>
@@ -365,3 +527,6 @@ export default function HospitalDashboardPage() {
     </>
   );
 }
+
+
+    

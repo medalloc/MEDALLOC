@@ -98,6 +98,16 @@
         "patientUid": {
           "type": "string",
           "description": "UID of the patient occupying the bed."
+        },
+        "bookingStartDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start date and time of the bed booking."
+        },
+        "bookingEndDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End date and time of the bed booking."
         }
       },
       "required": ["bedNumber", "status"]
@@ -121,3 +131,5 @@
     }
   }
 }
+
+    

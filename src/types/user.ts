@@ -32,4 +32,9 @@ export interface Bed {
   patientName?: string;
   patientEmail?: string;
   patientUid?: string;
+  bookingStartDate?: string; // ISO 8601 string
+  bookingEndDate?: string; // ISO 8601 string
 }
+
+
+    
