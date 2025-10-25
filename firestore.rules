@@ -1,29 +1,34 @@
 /**
- * @fileoverview Firestore Security Rules for the application.
- *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for user profiles.  Each user can only read and write their own profile data.
+ * @file Firestore Security Rules
+ * @description This ruleset enforces a strict user-ownership model for user profiles. Each user can only read and write their own profile data.
  *
  * Data Structure:
- * All user profile data is stored under the `/users/{userId}` path, where `{userId}` corresponds to the Firebase Auth UID.
+ * - All user profile data is stored under the `/users/{userId}` path.
  *
  * Key Security Decisions:
- * - Users can only create their own profile, and the `uid` in the document must match their auth UID.
- * - Users can only update and delete their own profile.
+ * - Users can only read their own profile.
+ * - Users can only create their profile with a matching user ID.
+ * - Users can only update and delete their own profile, but only if the profile exists.
  * - Listing all users is disallowed.
+ *
+ * Denormalization for Authorization:
+ * - The `uid` field inside the UserProfile document must match the `{userId}` in the path. This redundancy is validated on create and enforced as immutable on update.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
+     * @description Manages access to user profiles.
      * @path /users/{userId}
-     * @allow (create) - User with UID 'user123' can create a profile with ID 'user123'.
-     * @deny (create) - User with UID 'user123' cannot create a profile with ID 'user456'.
-     * @allow (get, update, delete) - User with UID 'user123' can read, update, and delete their own profile (ID 'user123').
-     * @deny (get, update, delete) - User with UID 'user123' cannot read, update, or delete another user's profile (ID 'user456').
-     * @deny (list) - No one can list all user profiles.
+     * @allow (get) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can read their profile.
+     * @allow (create) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can create their profile.
+     * @allow (update) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can update their existing profile.
+     * @allow (delete) User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' can delete their existing profile.
+     * @deny (get) User 'anotherUser' cannot read User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
+     * @deny (create) User 'anotherUser' cannot create User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
+     * @deny (update) User 'anotherUser' cannot update User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
+     * @deny (delete) User 'anotherUser' cannot delete User 'KSvpoDZ4uSUDyZ82de2BuufvkPm2' profile.
      * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
@@ -34,30 +39,20 @@ service cloud.firestore {
 
       // Helper function to check if the user is the owner of the document.
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return isSignedIn() && request.auth.uid == userId;
       }
 
-      // Helper function to check if the user is the owner of the EXISTING document.
+      // Helper function to check if the user is the owner of the existing document
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
-      // Allow a user to create their own profile, but the UID must match.
-      allow create: if isSignedIn() && isOwner(userId)
-                      && request.resource.data.uid == userId;
-
-      // Only the owner can read their profile.
       allow get: if isOwner(userId);
-
-      // Only the owner can update their profile.  Enforce immutability of the UID.
-      allow update: if isExistingOwner(userId)
-                       && request.resource.data.uid == resource.data.uid;
-
-      // Only the owner can delete their profile.
-      allow delete: if isExistingOwner(userId);
-
-      // No one can list all users.
       allow list: if false;
+
+      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
+      allow delete: if isExistingOwner(userId);
     }
   }
 }
