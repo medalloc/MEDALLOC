@@ -1,24 +1,372 @@
 
 'use client';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { db } from '@/lib/firebase';
+import { collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, query, where, getDocs, writeBatch } from 'firebase/firestore';
+import { z } from 'zod';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
+import { Loader2, Plus, Trash2, Pencil, GripVertical } from 'lucide-react';
+import predefinedSections from '@/lib/hospital-sections.json';
+import { Skeleton } from '@/components/ui/skeleton';
+
+const sectionSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().min(1, 'Section name is required'),
+  totalBeds: z.coerce.number().min(1, 'Total beds must be at least 1'),
+});
+
+type SectionFormValues = z.infer<typeof sectionSchema>;
+
+interface HospitalSection extends SectionFormValues {
+  id: string;
+  availableBeds: number;
+}
 
 export default function ManageSectionsAndBedsPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [sections, setSections] = useState<HospitalSection[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [selectedSection, setSelectedSection] = useState<HospitalSection | null>(null);
+  const [customSectionName, setCustomSectionName] = useState('');
+  const [selectedPredefined, setSelectedPredefined] = useState('');
+
+  const form = useForm<SectionFormValues>({
+    resolver: zodResolver(sectionSchema),
+    defaultValues: {
+      name: '',
+      totalBeds: 1,
+    },
+  });
+
+  const editForm = useForm<SectionFormValues>({
+    resolver: zodResolver(sectionSchema),
+    defaultValues: {
+      name: '',
+      totalBeds: 1,
+    },
+  });
+
+  const fetchSections = useCallback(() => {
+    if (!user) return;
+    setLoading(true);
+    const sectionsCollection = collection(db, 'users', user.uid, 'sections');
+    const unsubscribe = onSnapshot(sectionsCollection, (snapshot) => {
+      const sectionsList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as HospitalSection));
+      setSections(sectionsList);
+      setLoading(false);
+    }, (error) => {
+      console.error("Error fetching sections: ", error);
+      toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch sections.' });
+      setLoading(false);
+    });
+    return unsubscribe;
+  }, [user, toast]);
+
+  useEffect(() => {
+    const unsubscribe = fetchSections();
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, [fetchSections]);
+
+  const handlePredefinedChange = (value: string) => {
+    setSelectedPredefined(value);
+    if (value !== 'custom') {
+      form.setValue('name', value);
+      setCustomSectionName('');
+    } else {
+      form.setValue('name', '');
+    }
+  };
+
+  const handleAddSubmit = async (data: SectionFormValues) => {
+    if (!user) return;
+    setIsSubmitting(true);
+    const finalData = { ...data, name: customSectionName || data.name };
+    if (!finalData.name) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Section name cannot be empty.' });
+        setIsSubmitting(false);
+        return;
+    }
+    
+    try {
+      const sectionsCollection = collection(db, 'users', user.uid, 'sections');
+      await addDoc(sectionsCollection, {
+        ...finalData,
+        availableBeds: finalData.totalBeds,
+      });
+      toast({ title: 'Success', description: 'Section added successfully.' });
+      form.reset({ name: '', totalBeds: 1 });
+      setCustomSectionName('');
+      setSelectedPredefined('');
+      setIsAddDialogOpen(false);
+    } catch (error) {
+      console.error("Error adding section: ", error);
+      toast({ variant: 'destructive', title: 'Error', description: 'Failed to add section.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditSubmit = async (data: SectionFormValues) => {
+    if (!user || !selectedSection) return;
+    setIsSubmitting(true);
+    try {
+      const sectionDoc = doc(db, 'users', user.uid, 'sections', selectedSection.id);
+      
+      // Keep available beds in sync if total beds are reduced below available.
+      const availableBeds = Math.min(selectedSection.availableBeds, data.totalBeds);
+
+      await updateDoc(sectionDoc, {
+        totalBeds: data.totalBeds,
+        availableBeds: availableBeds,
+      });
+      toast({ title: 'Success', description: 'Section updated successfully.' });
+      setIsEditDialogOpen(false);
+      setSelectedSection(null);
+    } catch (error) {
+      console.error("Error updating section: ", error);
+      toast({ variant: 'destructive', title: 'Error', description: 'Failed to update section.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!user || !selectedSection) return;
+    setIsSubmitting(true);
+    try {
+      const sectionDoc = doc(db, 'users', user.uid, 'sections', selectedSection.id);
+      await deleteDoc(sectionDoc);
+      toast({ title: 'Success', description: 'Section deleted successfully.' });
+      setIsDeleteDialogOpen(false);
+      setSelectedSection(null);
+    } catch (error) {
+      console.error("Error deleting section: ", error);
+      toast({ variant: 'destructive', title: 'Error', description: 'Failed to delete section.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const openEditDialog = (section: HospitalSection) => {
+    setSelectedSection(section);
+    editForm.reset({ name: section.name, totalBeds: section.totalBeds });
+    setIsEditDialogOpen(true);
+  };
+
+  const openDeleteDialog = (section: HospitalSection) => {
+    setSelectedSection(section);
+    setIsDeleteDialogOpen(true);
+  };
+  
   return (
     <div className="p-4 md:p-8 pt-6">
       <Card>
-        <CardHeader>
-          <CardTitle>Manage Sections and Beds</CardTitle>
-          <CardDescription>
-            Add, edit, or remove hospital sections and manage the beds within them.
-          </CardDescription>
+        <CardHeader className="flex flex-row justify-between items-start">
+          <div>
+            <CardTitle>Manage Sections and Beds</CardTitle>
+            <CardDescription>
+              Add, edit, or remove hospital sections and manage the beds within them.
+            </CardDescription>
+          </div>
+          <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="mr-2 h-4 w-4" /> Add Section
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                <DialogTitle>Add New Section</DialogTitle>
+                <DialogDescription>
+                  Choose a predefined section or create a custom one.
+                </DialogDescription>
+              </DialogHeader>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(handleAddSubmit)} className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Section Type</FormLabel>
+                        <Select onValueChange={handlePredefinedChange} value={selectedPredefined}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select a department" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {predefinedSections.departments.map(dept => (
+                              <SelectItem key={dept.name} value={dept.name}>{dept.name}</SelectItem>
+                            ))}
+                            <SelectItem value="custom">Custom...</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  
+                  {selectedPredefined === 'custom' && (
+                     <FormItem>
+                        <FormLabel>Custom Section Name</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g., Advanced Radiology" value={customSectionName} onChange={(e) => setCustomSectionName(e.target.value)} />
+                        </FormControl>
+                      </FormItem>
+                  )}
+
+                  <FormField
+                    control={form.control}
+                    name="totalBeds"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Total Beds</FormLabel>
+                        <FormControl>
+                          <Input type="number" placeholder="e.g., 20" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <DialogFooter>
+                    <DialogClose asChild>
+                      <Button variant="ghost">Cancel</Button>
+                    </DialogClose>
+                    <Button type="submit" disabled={isSubmitting}>
+                      {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Add Section
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
         </CardHeader>
         <CardContent>
-          <div className="p-6 text-center text-muted-foreground">
-              <p>Section and bed management functionality will be implemented here.</p>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Section Name</TableHead>
+                <TableHead className="text-center">Total Beds</TableHead>
+                <TableHead className="text-center">Available Beds</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                Array.from({ length: 3 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-16 mx-auto" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-16 mx-auto" /></TableCell>
+                    <TableCell className="text-right"><Skeleton className="h-8 w-20 ml-auto" /></TableCell>
+                  </TableRow>
+                ))
+              ) : sections.length > 0 ? (
+                sections.map(section => (
+                  <TableRow key={section.id}>
+                    <TableCell className="font-medium">{section.name}</TableCell>
+                    <TableCell className="text-center">{section.totalBeds}</TableCell>
+                    <TableCell className="text-center">{section.availableBeds}</TableCell>
+                    <TableCell className="text-right space-x-2">
+                       <Button variant="ghost" size="icon" onClick={() => openEditDialog(section)}>
+                        <Pencil className="h-4 w-4" />
+                       </Button>
+                       <Button variant="ghost" size="icon" onClick={() => openDeleteDialog(section)} className="text-destructive hover:text-destructive">
+                        <Trash2 className="h-4 w-4" />
+                       </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={4} className="h-24 text-center">
+                    No sections added yet. Click "Add Section" to get started.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
         </CardContent>
       </Card>
+      
+      {/* Edit Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Edit Section</DialogTitle>
+             <DialogDescription>
+              Update the bed count for "{selectedSection?.name}". Name cannot be changed.
+            </DialogDescription>
+          </DialogHeader>
+           <Form {...editForm}>
+            <form onSubmit={editForm.handleSubmit(handleEditSubmit)} className="space-y-4 pt-4">
+              <FormField
+                control={editForm.control}
+                name="totalBeds"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Total Beds</FormLabel>
+                    <FormControl>
+                      <Input type="number" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose>
+                <Button type="submit" disabled={isSubmitting}>
+                   {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Save Changes
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Are you sure?</DialogTitle>
+            <DialogDescription>
+              This action cannot be undone. This will permanently delete the 
+              <span className="font-semibold"> {selectedSection?.name} </span> 
+              section and all associated data.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
+            <Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>
+               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+
+    

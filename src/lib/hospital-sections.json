@@ -1,0 +1,97 @@
+
+{
+    "departments": [
+        {
+            "name": "General Ward",
+            "description": "Shared ward for stable patients",
+            "bedTypes": ["Normal beds (shared)", "semi-private"]
+        },
+        {
+            "name": "ICU (Intensive Care Unit)",
+            "description": "Critical patients needing constant monitoring",
+            "bedTypes": ["ICU bed", "ventilator-attached bed"]
+        },
+        {
+            "name": "CCU (Coronary Care Unit)",
+            "description": "Cardiac emergencies",
+            "bedTypes": ["Cardiac care bed with ECG monitor"]
+        },
+        {
+            "name": "NICU (Neonatal ICU)",
+            "description": "Critical newborn care",
+            "bedTypes": ["Infant warmer bed", "incubator"]
+        },
+        {
+            "name": "PICU (Pediatric ICU)",
+            "description": "Critical pediatric care",
+            "bedTypes": ["Pediatric ICU beds"]
+        },
+        {
+            "name": "Maternity / Labor Ward",
+            "description": "Pregnant mothers, delivery care",
+            "bedTypes": ["Labor bed", "delivery bed", "postnatal bed"]
+        },
+        {
+            "name": "Emergency / Casualty",
+            "description": "Trauma or emergency admission",
+            "bedTypes": ["Emergency stretcher bed"]
+        },
+        {
+            "name": "Operation Theatre (OT)",
+            "description": "Surgical operations",
+            "bedTypes": ["OT table", "recovery bed"]
+        },
+        {
+            "name": "Post-Operative / Recovery Room",
+            "description": "Observation after surgery",
+            "bedTypes": ["Recovery bed"]
+        },
+        {
+            "name": "Isolation Ward",
+            "description": "Infectious disease patients",
+            "bedTypes": ["Isolation bed (with negative pressure system)"]
+        },
+        {
+            "name": "Private / Deluxe Room",
+            "description": "Individual patients with privacy",
+            "bedTypes": ["Deluxe bed", "suite bed"]
+        },
+        {
+            "name": "Semi-Private Room",
+            "description": "2–3 beds per room",
+            "bedTypes": ["Semi-private bed"]
+        },
+        {
+            "name": "Specialized Departments",
+            "description": "e.g. Orthopedic, Neurology, Oncology, etc.",
+            "bedTypes": ["Ortho bed", "chemo bed", "neuro ICU bed"]
+        },
+        {
+            "name": "Dialysis Unit",
+            "description": "For renal patients",
+            "bedTypes": ["Dialysis bed/chair"]
+        },
+        {
+            "name": "Burn Unit",
+            "description": "Burn victims",
+            "bedTypes": ["Burn-care bed with sterile environment"]
+        },
+        {
+            "name": "Step-Down Ward",
+            "description": "Intermediate between ICU and General",
+            "bedTypes": ["Step-down bed"]
+        },
+        {
+            "name": "Observation Room",
+            "description": "Short stay before admission/discharge",
+            "bedTypes": ["Observation bed"]
+        },
+        {
+            "name": "Palliative / Hospice Care",
+            "description": "Terminally ill patients",
+            "bedTypes": ["Comfort-care bed"]
+        }
+    ]
+}
+
+    
