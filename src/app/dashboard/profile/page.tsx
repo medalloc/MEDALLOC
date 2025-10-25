@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { errorEmitter } from '@/lib/error-emitter';
 import { FirestorePermissionError } from '@/lib/errors';
+import { Label } from '@/components/ui/label';
 
 const profileFormSchema = z.object({
   displayName: z.string().min(2, { message: "Name must be at least 2 characters." }),
@@ -175,6 +176,10 @@ export default function ProfilePage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-4">
+                     <div className="space-y-2">
+                        <Label>Role</Label>
+                        <Input value={userData?.role?.charAt(0).toUpperCase() + userData?.role?.slice(1) || 'N/A'} disabled className="capitalize"/>
+                    </div>
                     <FormField
                       control={form.control}
                       name="alternativeEmail"
