@@ -7,15 +7,29 @@ import { db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorEmitter } from '@/lib/error-emitter';
 import { FirestorePermissionError } from '@/lib/errors';
 import type { UserProfile } from '@/types/user';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Loader2 } from 'lucide-react';
+
+const roleCodes: { [key: string]: 'user' | 'hospital' | 'admin' } = {
+  'us642531': 'user',
+  'ho642531': 'hospital',
+  'ad642531': 'admin',
+};
 
 export default function ManageUsersPage() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [secretCode, setSecretCode] = useState('');
+  const [popoverOpenStates, setPopoverOpenStates] = useState<Record<string, boolean>>({});
+
   const { toast } = useToast();
 
   useEffect(() => {
@@ -40,8 +54,27 @@ export default function ManageUsersPage() {
 
     fetchUsers();
   }, [toast]);
+  
+  const handlePopoverOpenChange = (userId: string, open: boolean) => {
+    setPopoverOpenStates(prev => ({ ...prev, [userId]: open }));
+    if (!open) {
+      setSecretCode(''); // Reset code on close
+    }
+  };
 
-  const handleRoleChange = async (userId: string, newRole: string) => {
+  const handleRoleChange = async (userId: string) => {
+    const newRole = roleCodes[secretCode];
+
+    if (!newRole) {
+      toast({
+        variant: 'destructive',
+        title: 'Invalid Code',
+        description: 'The secret code you entered is not valid.',
+      });
+      return;
+    }
+
+    setUpdatingId(userId);
     const userDocRef = doc(db, 'users', userId);
     try {
       const updateData = { role: newRole };
@@ -53,7 +86,7 @@ export default function ManageUsersPage() {
             requestResourceData: updateData,
           });
           errorEmitter.emit('permission-error', permissionError);
-          throw error; // Re-throw to be caught by the outer catch block
+          throw error;
         });
 
       setUsers(users.map(user => user.uid === userId ? { ...user, role: newRole } : user));
@@ -67,6 +100,10 @@ export default function ManageUsersPage() {
         title: 'Error updating role',
         description: 'Failed to update user role. You may not have the required permissions.',
       });
+    } finally {
+      setUpdatingId(null);
+      setSecretCode('');
+      handlePopoverOpenChange(userId, false);
     }
   };
 
@@ -92,7 +129,7 @@ export default function ManageUsersPage() {
                   <TableRow key={index}>
                     <TableCell><Skeleton className="h-6 w-32" /></TableCell>
                     <TableCell><Skeleton className="h-6 w-48" /></TableCell>
-                    <TableCell><Skeleton className="h-10 w-28" /></TableCell>
+                    <TableCell><Skeleton className="h-9 w-28" /></TableCell>
                   </TableRow>
                 ))
               ) : users.length > 0 ? (
@@ -101,19 +138,39 @@ export default function ManageUsersPage() {
                     <TableCell className="font-medium">{user.displayName || 'N/A'}</TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
-                      <Select
-                        value={user.role}
-                        onValueChange={(newRole) => handleRoleChange(user.uid, newRole)}
-                      >
-                        <SelectTrigger className="w-[120px]">
-                          <SelectValue placeholder="Select role" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="user">User</SelectItem>
-                          <SelectItem value="hospital">Hospital</SelectItem>
-                          <SelectItem value="admin">Admin</SelectItem>
-                        </SelectContent>
-                      </Select>
+                       <Popover open={popoverOpenStates[user.uid] || false} onOpenChange={(open) => handlePopoverOpenChange(user.uid, open)}>
+                        <PopoverTrigger asChild>
+                           <Button variant="outline" className="capitalize w-[120px]">
+                            {user.role}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-80">
+                          <div className="grid gap-4">
+                            <div className="space-y-2">
+                              <h4 className="font-medium leading-none">Change Role</h4>
+                              <p className="text-sm text-muted-foreground">
+                                Enter the secret code to assign a new role.
+                              </p>
+                            </div>
+                            <div className="grid gap-2">
+                               <div className="grid grid-cols-3 items-center gap-4">
+                                <Label htmlFor="secret-code">Secret Code</Label>
+                                <Input
+                                  id="secret-code"
+                                  value={secretCode}
+                                  onChange={(e) => setSecretCode(e.target.value)}
+                                  className="col-span-2 h-8"
+                                  placeholder="e.g., ad642531"
+                                />
+                              </div>
+                                <Button onClick={() => handleRoleChange(user.uid)} disabled={updatingId === user.uid}>
+                                  {updatingId === user.uid && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                  Update Role
+                                </Button>
+                            </div>
+                          </div>
+                        </PopoverContent>
+                      </Popover>
                     </TableCell>
                   </TableRow>
                 ))
