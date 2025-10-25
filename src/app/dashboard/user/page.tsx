@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useAuth } from '@/hooks/use-auth';
@@ -6,10 +7,10 @@ import { SecondaryNav } from '@/components/secondary-nav';
 
 const userNavItems = [
     { href: '/dashboard/user', label: 'Overview' },
-    { href: '#', label: 'Find a Hospital' },
-    { href: '#', label: 'My Bookings' },
-    { href: '#', label: 'Medical History' },
-    { href: '#', label: 'Dependents' },
+    { href: '/dashboard/user/find-hospital', label: 'Find a Hospital' },
+    { href: '/dashboard/user/bookings', label: 'My Bookings' },
+    { href: '/dashboard/user/medical-history', label: 'Medical History' },
+    { href: '/dashboard/user/dependents', label: 'Dependents' },
 ];
 
 

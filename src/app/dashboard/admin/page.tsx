@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -6,11 +7,11 @@ import { SecondaryNav } from '@/components/secondary-nav';
 
 const adminNavItems = [
     { href: '/dashboard/admin', label: 'Overview' },
-    { href: '#', label: 'User Management' },
-    { href: '#', label: 'Hospital Management' },
-    { href: '#', label: 'System Analytics' },
-    { href: '#', label: 'Reports' },
-    { href: '#', label: 'Settings' },
+    { href: '/dashboard/admin/user-management', label: 'User Management' },
+    { href: '/dashboard/admin/hospital-management', label: 'Hospital Management' },
+    { href: '/dashboard/admin/analytics', label: 'System Analytics' },
+    { href: '/dashboard/admin/reports', label: 'Reports' },
+    { href: '/dashboard/admin/settings', label: 'Settings' },
 ];
 
 

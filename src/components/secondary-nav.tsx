@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -23,7 +24,7 @@ export function SecondaryNav({ navItems }: SecondaryNavProps) {
         <nav className="flex items-center px-4">
           {navItems.map((item) => (
             <Link
-              key={item.href}
+              key={`${item.href}-${item.label}`}
               href={item.href}
               className={cn(
                 'inline-block px-3 py-2 text-sm font-medium rounded-t-md',

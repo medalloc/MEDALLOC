@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,11 +8,11 @@ import { SecondaryNav } from '@/components/secondary-nav';
 
 const hospitalNavItems = [
     { href: '/dashboard/hospital', label: 'Overview' },
-    { href: '#', label: 'Bed Management' },
-    { href: '#', label: 'Patient Records' },
-    { href: '#', label: 'Staff Schedule' },
-    { href: '#', label: 'Ward Analytics' },
-    { href: '#', label: 'Inventory' },
+    { href: '/dashboard/hospital/bed-management', label: 'Bed Management' },
+    { href: '/dashboard/hospital/patient-records', label: 'Patient Records' },
+    { href: '/dashboard/hospital/staff-schedule', label: 'Staff Schedule' },
+    { href: '/dashboard/hospital/analytics', label: 'Ward Analytics' },
+    { href: '/dashboard/hospital/inventory', label: 'Inventory' },
 ];
 
 export default function HospitalDashboardPage() {
