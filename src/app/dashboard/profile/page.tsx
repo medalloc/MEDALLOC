@@ -16,10 +16,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import indianStates from '@/lib/indian-states.json';
 import { useEffect, useState } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Plus, Trash2 } from 'lucide-react';
 import { errorEmitter } from '@/lib/error-emitter';
 import { FirestorePermissionError } from '@/lib/errors';
 import { Label } from '@/components/ui/label';
+import { useRouter } from 'next/navigation';
 
 const profileFormSchema = z.object({
   displayName: z.string().min(2, { message: "Name must be at least 2 characters." }),
@@ -41,6 +42,7 @@ export default function ProfilePage() {
   const { toast } = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [districts, setDistricts] = useState<string[]>([]);
+  const router = useRouter();
 
   const form = useForm<ProfileFormValues>({
     resolver: zodResolver(profileFormSchema),
@@ -80,6 +82,14 @@ export default function ProfilePage() {
   const getInitials = (name: string | null | undefined) => {
     if (!name) return 'U';
     return name.split(' ').map((n) => n[0]).join('').toUpperCase();
+  };
+  
+  const handleBackToDashboard = () => {
+    if (userData?.role) {
+      router.push(`/dashboard/${userData.role}`);
+    } else {
+      router.push('/dashboard');
+    }
   };
 
   const onSubmit = async (data: ProfileFormValues) => {
@@ -141,9 +151,15 @@ export default function ProfilePage() {
                     {isEditing ? 'Update your personal details.' : 'This is your personal profile page.'}
                   </CardDescription>
                 </div>
-                {!isEditing && (
-                  <Button variant="outline" onClick={() => setIsEditing(true)}>Edit Profile</Button>
-                )}
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" onClick={handleBackToDashboard}>
+                      <ArrowLeft className="mr-2 h-4 w-4" />
+                      Back to Dashboard
+                    </Button>
+                    {!isEditing && (
+                      <Button variant="outline" onClick={() => setIsEditing(true)}>Edit Profile</Button>
+                    )}
+                </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -331,3 +347,5 @@ export default function ProfilePage() {
     </div>
   );
 }
+
+    
