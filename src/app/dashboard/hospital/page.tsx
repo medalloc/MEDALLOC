@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, writeBatch, runTransaction } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, writeBatch, runTransaction, getDocs } from 'firebase/firestore';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Bed, BedDouble, BedSingle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -63,56 +63,49 @@ export default function HospitalDashboardPage() {
     const fetchSectionsAndBeds = useCallback(() => {
         if (!user) return;
         setLoading(true);
+
         const sectionsCollection = collection(db, 'users', user.uid, 'sections');
-        const unsubscribe = onSnapshot(sectionsCollection, (snapshot) => {
-            const sectionsPromises = snapshot.docs.map(async (sectionDoc) => {
-                const sectionData = sectionDoc.data();
+        const unsubscribeSections = onSnapshot(sectionsCollection, async (sectionsSnapshot) => {
+            const sectionsData: Section[] = [];
+            const bedListeners: (() => void)[] = [];
+
+            for (const sectionDoc of sectionsSnapshot.docs) {
+                const sectionDataRaw = sectionDoc.data();
                 const bedsCollection = collection(sectionDoc.ref, 'beds');
-                const bedsSnapshot = await onSnapshot(bedsCollection, (bedsSubSnapshot) => {
-                     const beds = bedsSubSnapshot.docs.map(bedDoc => ({
-                        id: bedDoc.id,
-                        ...bedDoc.data()
-                    } as Bed));
+                
+                const bedsSnapshot = await getDocs(bedsCollection);
+                const beds = bedsSnapshot.docs.map(bedDoc => ({
+                    id: bedDoc.id,
+                    ...bedDoc.data()
+                } as Bed));
 
-                     setSections(prevSections => {
-                        const newSections = [...prevSections];
-                        const sectionIndex = newSections.findIndex(s => s.id === sectionDoc.id);
-                        const newSection = {
-                            id: sectionDoc.id,
-                            ...sectionData,
-                            beds: beds,
-                        } as Section;
-                        if(sectionIndex > -1) {
-                            newSections[sectionIndex] = newSection;
-                        } else {
-                            newSections.push(newSection);
-                        }
-                        return newSections;
-                     });
-
+                sectionsData.push({
+                    id: sectionDoc.id,
+                    name: sectionDataRaw.name,
+                    totalBeds: sectionDataRaw.totalBeds,
+                    availableBeds: sectionDataRaw.availableBeds,
+                    beds: beds,
                 });
-                return bedsSnapshot; // for cleanup
-            });
+            }
+            
+            setSections(sectionsData);
+            setLoading(false);
 
-            Promise.all(sectionsPromises).then(() => setLoading(false));
-
-            return () => {
-                // This is complex to manage with nested listeners
-                // For simplicity, we can just log for now
-                // In a prod app, you might manage these subscriptions in a map
-            };
         }, (error) => {
             console.error("Error fetching sections: ", error);
             toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch sections.' });
             setLoading(false);
         });
-        return unsubscribe;
+
+        return () => {
+            unsubscribeSections();
+        };
     }, [user, toast]);
     
     useEffect(() => {
         const unsubscribe = fetchSectionsAndBeds();
         return () => {
-            if(unsubscribe) unsubscribe();
+            if (unsubscribe) unsubscribe();
         }
     }, [fetchSectionsAndBeds])
 
@@ -140,6 +133,30 @@ export default function HospitalDashboardPage() {
                 transaction.update(bedDocRef, { status: newStatus });
                 transaction.update(sectionDocRef, { availableBeds: availableBeds });
             });
+            // Optimistically update UI
+             setSections(prevSections => prevSections.map(section => {
+                if (section.id === sectionId) {
+                    let availableBeds = section.availableBeds;
+                    if (currentStatus === 'available' && newStatus !== 'available') {
+                        availableBeds--;
+                    } else if (currentStatus !== 'available' && newStatus === 'available') {
+                        availableBeds++;
+                    }
+                    
+                    return {
+                        ...section,
+                        availableBeds: availableBeds,
+                        beds: section.beds.map(bed => {
+                            if (bed.id === bedId) {
+                                return { ...bed, status: newStatus };
+                            }
+                            return bed;
+                        })
+                    };
+                }
+                return section;
+            }));
+
         } catch (error) {
             console.error("Error updating bed status: ", error);
             toast({
@@ -189,7 +206,7 @@ export default function HospitalDashboardPage() {
                         </CardHeader>
                         <CardContent>
                              <TooltipProvider>
-                                <div className="grid grid-cols-5 md:grid-cols-8 lg:grid-cols-10 gap-2">
+                                <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-8 xl:grid-cols-10 gap-2">
                                     {section.beds.sort((a,b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1])).map(bed => {
                                         const config = bedStatusConfig[bed.status];
                                         const Icon = config.icon;
