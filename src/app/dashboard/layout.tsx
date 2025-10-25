@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { Loader2 } from 'lucide-react';
 import { UserNav } from '@/components/user-nav';
-import { Icons } from '@/components/icons';
 import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function DashboardLayout({
@@ -38,7 +37,6 @@ export default function DashboardLayout({
             href="/dashboard"
             className="flex items-center gap-2 text-lg font-semibold md:text-base"
           >
-            <Icons.logo className="h-6 w-6 text-primary" />
             <span className="font-headline font-bold text-foreground">MEDALLOC</span>
           </a>
           <div className="ml-auto flex items-center gap-4">
