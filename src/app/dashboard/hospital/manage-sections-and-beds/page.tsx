@@ -107,11 +107,21 @@ export default function ManageSectionsAndBedsPage() {
     
     try {
       const sectionsCollection = collection(db, 'users', user.uid, 'sections');
-      await addDoc(sectionsCollection, {
+      const sectionDocRef = await addDoc(sectionsCollection, {
         ...finalData,
         availableBeds: finalData.totalBeds,
       });
-      toast({ title: 'Success', description: 'Section added successfully.' });
+
+      // Batch write beds
+      const batch = writeBatch(db);
+      const bedsCollection = collection(db, 'users', user.uid, 'sections', sectionDocRef.id, 'beds');
+      for (let i = 1; i <= finalData.totalBeds; i++) {
+        const bedDoc = doc(bedsCollection);
+        batch.set(bedDoc, { bedNumber: `Bed ${i}`, status: 'available' });
+      }
+      await batch.commit();
+
+      toast({ title: 'Success', description: 'Section and beds added successfully.' });
       form.reset({ name: '', totalBeds: 1 });
       setCustomSectionName('');
       setSelectedPredefined('');
@@ -127,16 +137,47 @@ export default function ManageSectionsAndBedsPage() {
   const handleEditSubmit = async (data: SectionFormValues) => {
     if (!user || !selectedSection) return;
     setIsSubmitting(true);
-    try {
-      const sectionDoc = doc(db, 'users', user.uid, 'sections', selectedSection.id);
-      
-      // Keep available beds in sync if total beds are reduced below available.
-      const availableBeds = Math.min(selectedSection.availableBeds, data.totalBeds);
 
-      await updateDoc(sectionDoc, {
-        totalBeds: data.totalBeds,
-        availableBeds: availableBeds,
+    try {
+      const batch = writeBatch(db);
+      const sectionDocRef = doc(db, 'users', user.uid, 'sections', selectedSection.id);
+      const bedsCollectionRef = collection(db, 'users', user.uid, 'sections', selectedSection.id, 'beds');
+
+      const oldTotalBeds = selectedSection.totalBeds ?? 0;
+      const newTotalBeds = data.totalBeds;
+
+      let newAvailableBeds = selectedSection.availableBeds;
+
+      if (newTotalBeds > oldTotalBeds) {
+        // Add new beds
+        for (let i = oldTotalBeds + 1; i <= newTotalBeds; i++) {
+          const bedDoc = doc(bedsCollectionRef);
+          batch.set(bedDoc, { bedNumber: `Bed ${i}`, status: 'available' });
+        }
+        newAvailableBeds += (newTotalBeds - oldTotalBeds);
+      } else if (newTotalBeds < oldTotalBeds) {
+        // Delete extra beds, preferring to delete available ones first
+        const bedsSnapshot = await getDocs(query(bedsCollectionRef));
+        const beds = bedsSnapshot.docs.map(d => ({id: d.id, ...d.data()}));
+        const bedsToDelete = beds.sort((a, b) => a.status === 'available' ? -1 : 1).slice(0, oldTotalBeds - newTotalBeds);
+        
+        let availableBedsDeleted = 0;
+        bedsToDelete.forEach(bed => {
+          if (bed.status === 'available') {
+            availableBedsDeleted++;
+          }
+          batch.delete(doc(bedsCollectionRef, bed.id));
+        });
+        newAvailableBeds -= availableBedsDeleted;
+      }
+      
+      batch.update(sectionDocRef, { 
+        totalBeds: newTotalBeds,
+        availableBeds: newAvailableBeds
       });
+
+      await batch.commit();
+      
       toast({ title: 'Success', description: 'Section updated successfully.' });
       setIsEditDialogOpen(false);
       setSelectedSection(null);
@@ -146,15 +187,27 @@ export default function ManageSectionsAndBedsPage() {
     } finally {
       setIsSubmitting(false);
     }
-  };
+};
 
   const handleDelete = async () => {
     if (!user || !selectedSection) return;
     setIsSubmitting(true);
     try {
+      // First, delete all beds in the subcollection
+      const bedsQuery = query(collection(db, 'users', user.uid, 'sections', selectedSection.id, 'beds'));
+      const bedsSnapshot = await getDocs(bedsQuery);
+      const batch = writeBatch(db);
+      bedsSnapshot.docs.forEach(bedDoc => {
+        batch.delete(bedDoc.ref);
+      });
+      
+      // Then, delete the section document itself
       const sectionDoc = doc(db, 'users', user.uid, 'sections', selectedSection.id);
-      await deleteDoc(sectionDoc);
-      toast({ title: 'Success', description: 'Section deleted successfully.' });
+      batch.delete(sectionDoc);
+
+      await batch.commit();
+      
+      toast({ title: 'Success', description: 'Section and all its beds deleted successfully.' });
       setIsDeleteDialogOpen(false);
       setSelectedSection(null);
     } catch (error) {
@@ -368,5 +421,3 @@ export default function ManageSectionsAndBedsPage() {
     </div>
   );
 }
-
-    

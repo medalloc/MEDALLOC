@@ -17,3 +17,16 @@ export interface UserProfile {
   createdAt: any; // Firestore Timestamp
   lastLogin: any; // Firestore Timestamp
 }
+
+export interface HospitalSection {
+  id: string;
+  name: string;
+  totalBeds: number;
+  availableBeds: number;
+}
+
+export interface Bed {
+  id: string;
+  bedNumber: string;
+  status: 'available' | 'booked' | 'cleaning';
+}
