@@ -1,10 +1,10 @@
 
 export interface UserProfile {
   uid: string;
-  displayName: string;
-  email: string;
+  displayName: string | null;
+  email: string | null;
   alternativeEmail?: string;
-  photoURL?: string;
+  photoURL?: string | null;
   mobileNumbers?: string[];
   address?: {
     street?: string;

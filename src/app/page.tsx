@@ -16,6 +16,7 @@ import placeholderImage from '@/lib/placeholder-images.json';
 import { Loader2 } from 'lucide-react';
 import { errorEmitter } from '@/lib/error-emitter';
 import { FirestorePermissionError } from '@/lib/errors';
+import type { UserProfile } from '@/types/user';
 
 export default function LoginPage() {
   const { user, loading } = useAuth();
@@ -34,16 +35,16 @@ export default function LoginPage() {
     const provider = new GoogleAuthProvider();
     try {
       const result = await signInWithPopup(auth, provider);
-      const user = result.user;
+      const authUser = result.user;
       const additionalUserInfo = getAdditionalUserInfo(result);
-      const userDocRef = doc(db, 'users', user.uid);
+      const userDocRef = doc(db, 'users', authUser.uid);
 
       if (additionalUserInfo?.isNewUser) {
-        const newUser = {
-          uid: user.uid,
-          displayName: user.displayName,
-          email: user.email,
-          photoURL: user.photoURL,
+        const newUser: Omit<UserProfile, 'createdAt' | 'lastLogin'> & { createdAt: any, lastLogin: any } = {
+          uid: authUser.uid,
+          displayName: authUser.displayName,
+          email: authUser.email,
+          photoURL: authUser.photoURL,
           role: 'user',
           createdAt: serverTimestamp(),
           lastLogin: serverTimestamp(),
@@ -64,7 +65,19 @@ export default function LoginPage() {
         });
       } else {
         const userDoc = await getDoc(userDocRef);
-        const updateData: { lastLogin: any; role?: string } = { lastLogin: serverTimestamp() };
+        // Always sync basic profile info on login and update last login time
+        const updateData: {
+          lastLogin: any;
+          role?: string;
+          displayName?: string | null;
+          email?: string | null;
+          photoURL?: string | null;
+         } = { 
+          lastLogin: serverTimestamp(),
+          displayName: authUser.displayName,
+          email: authUser.email,
+          photoURL: authUser.photoURL,
+        };
 
         if (userDoc.exists() && !userDoc.data().role) {
           updateData.role = 'user';
