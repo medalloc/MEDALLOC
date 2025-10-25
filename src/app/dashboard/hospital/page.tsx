@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, writeBatch, runTransaction, getDocs } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, runTransaction, getDocs, query } from 'firebase/firestore';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Bed, BedDouble, BedSingle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -60,54 +60,49 @@ export default function HospitalDashboardPage() {
     const [sections, setSections] = useState<Section[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const fetchSectionsAndBeds = useCallback(() => {
-        if (!user) return;
+    useEffect(() => {
+        if (!user) {
+            setLoading(false);
+            return;
+        }
+
         setLoading(true);
-
         const sectionsCollection = collection(db, 'users', user.uid, 'sections');
-        const unsubscribeSections = onSnapshot(sectionsCollection, async (sectionsSnapshot) => {
-            const sectionsData: Section[] = [];
-            const bedListeners: (() => void)[] = [];
+        const sectionsQuery = query(sectionsCollection);
 
-            for (const sectionDoc of sectionsSnapshot.docs) {
-                const sectionDataRaw = sectionDoc.data();
+        const unsubscribe = onSnapshot(sectionsQuery, (sectionsSnapshot) => {
+            const promises = sectionsSnapshot.docs.map(async (sectionDoc) => {
+                const sectionData = sectionDoc.data();
                 const bedsCollection = collection(sectionDoc.ref, 'beds');
-                
-                const bedsSnapshot = await getDocs(bedsCollection);
+                const bedsQuery = query(bedsCollection);
+                const bedsSnapshot = await getDocs(bedsQuery);
                 const beds = bedsSnapshot.docs.map(bedDoc => ({
                     id: bedDoc.id,
                     ...bedDoc.data()
                 } as Bed));
-
-                sectionsData.push({
+                
+                return {
                     id: sectionDoc.id,
-                    name: sectionDataRaw.name,
-                    totalBeds: sectionDataRaw.totalBeds,
-                    availableBeds: sectionDataRaw.availableBeds,
-                    beds: beds,
-                });
-            }
-            
-            setSections(sectionsData);
-            setLoading(false);
+                    name: sectionData.name,
+                    totalBeds: sectionData.totalBeds,
+                    availableBeds: sectionData.availableBeds,
+                    beds: beds.sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1])),
+                };
+            });
 
+            Promise.all(promises).then(sectionsData => {
+                setSections(sectionsData);
+                setLoading(false);
+            });
         }, (error) => {
             console.error("Error fetching sections: ", error);
             toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch sections.' });
             setLoading(false);
         });
 
-        return () => {
-            unsubscribeSections();
-        };
+        return () => unsubscribe();
     }, [user, toast]);
     
-    useEffect(() => {
-        const unsubscribe = fetchSectionsAndBeds();
-        return () => {
-            if (unsubscribe) unsubscribe();
-        }
-    }, [fetchSectionsAndBeds])
 
     const handleBedStatusChange = async (sectionId: string, bedId: string, currentStatus: Bed['status']) => {
         if (!user) return;
@@ -125,22 +120,23 @@ export default function HospitalDashboardPage() {
 
                 let availableBeds = sectionDoc.data().availableBeds;
                 if (currentStatus === 'available' && newStatus !== 'available') {
-                    availableBeds--;
+                    availableBeds = Math.max(0, availableBeds - 1);
                 } else if (currentStatus !== 'available' && newStatus === 'available') {
-                    availableBeds++;
+                    availableBeds = Math.min(sectionDoc.data().totalBeds, availableBeds + 1);
                 }
                 
                 transaction.update(bedDocRef, { status: newStatus });
                 transaction.update(sectionDocRef, { availableBeds: availableBeds });
             });
+            
             // Optimistically update UI
              setSections(prevSections => prevSections.map(section => {
                 if (section.id === sectionId) {
                     let availableBeds = section.availableBeds;
                     if (currentStatus === 'available' && newStatus !== 'available') {
-                        availableBeds--;
+                         availableBeds = Math.max(0, availableBeds - 1);
                     } else if (currentStatus !== 'available' && newStatus === 'available') {
-                        availableBeds++;
+                        availableBeds = Math.min(section.totalBeds, availableBeds + 1);
                     }
                     
                     return {
@@ -186,10 +182,13 @@ export default function HospitalDashboardPage() {
         </div>
 
         {loading ? (
-             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+             <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
                 {Array.from({length: 3}).map((_, i) => (
                     <Card key={i}>
-                        <CardHeader><Skeleton className="h-6 w-1/2" /></CardHeader>
+                        <CardHeader>
+                          <Skeleton className="h-6 w-3/4" />
+                          <Skeleton className="h-4 w-1/2" />
+                        </CardHeader>
                         <CardContent><Skeleton className="h-24 w-full" /></CardContent>
                     </Card>
                 ))}
@@ -206,8 +205,8 @@ export default function HospitalDashboardPage() {
                         </CardHeader>
                         <CardContent>
                              <TooltipProvider>
-                                <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-8 xl:grid-cols-10 gap-2">
-                                    {section.beds.sort((a,b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1])).map(bed => {
+                                <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-6 xl:grid-cols-10 gap-2">
+                                    {section.beds.map(bed => {
                                         const config = bedStatusConfig[bed.status];
                                         const Icon = config.icon;
                                         return (
