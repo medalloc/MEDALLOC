@@ -1,12 +1,12 @@
 
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, runTransaction, query, where, getDoc, Timestamp } from 'firebase/firestore';
+import { collection, onSnapshot, doc, runTransaction, query, getDoc, Timestamp } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Bed, BedDouble, BedSingle, Loader2, Calendar as CalendarIcon } from 'lucide-react';
+import { Bed, BedDouble, BedSingle, Calendar as CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -14,14 +14,14 @@ import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { UserProfile, Bed as BedType, HospitalSection } from '@/types/user';
+import type { UserProfile, Bed as BedType, HospitalSection } from '@/types/user';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { format, addHours, startOfHour } from 'date-fns';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowLeft } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 
 interface Section extends HospitalSection {
   beds: BedType[];
@@ -190,16 +190,17 @@ function BookingDialog({
   );
 }
 
-export default function HospitalPublicPage({ params }: { params: { hospitalId: string } }) {
+export default function HospitalPublicPage() {
     const { user: currentUser, userData: currentUserData } = useAuth();
     const { toast } = useToast();
     const router = useRouter();
+    const params = useParams();
     const [hospital, setHospital] = useState<UserProfile | null>(null);
     const [sections, setSections] = useState<Section[]>([]);
     const [loading, setLoading] = useState(true);
     const [bookingBed, setBookingBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
 
-    const hospitalId = params.hospitalId;
+    const hospitalId = params.hospitalId as string;
 
     useEffect(() => {
         if (!hospitalId) return;
@@ -425,4 +426,3 @@ export default function HospitalPublicPage({ params }: { params: { hospitalId: s
         </>
     );
 }
-
