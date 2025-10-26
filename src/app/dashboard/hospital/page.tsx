@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, Timestamp, updateDoc } from 'firebase/firestore';
@@ -328,7 +328,7 @@ export default function HospitalDashboardPage() {
     const [bookingBed, setBookingBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
     const [statusBed, setStatusBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
 
-    const checkAndReleaseBeds = async (sectionsData: Section[]) => {
+    const checkAndReleaseBeds = useCallback(async (sectionsData: Section[]) => {
       if (!user) return;
       const now = new Date();
       const batch = writeBatch(db);
@@ -374,7 +374,7 @@ export default function HospitalDashboardPage() {
               console.error("Error auto-releasing beds:", error);
           }
       }
-    };
+    }, [user, sections, toast]);
     
     useEffect(() => {
         if (!user) {
@@ -423,7 +423,7 @@ export default function HospitalDashboardPage() {
             unsubscribe();
             clearInterval(interval);
         };
-    }, [user, toast]);
+    }, [user, toast, checkAndReleaseBeds, sections]);
     
 
     const handleBedClick = (sectionId: string, bed: BedType) => {
@@ -458,6 +458,9 @@ export default function HospitalDashboardPage() {
                     updateData.patientUid = null;
                     updateData.bookingStartDate = null;
                     updateData.bookingEndDate = null;
+                } else if (newStatus === 'cleaning') {
+                    // When moving from 'booked' to 'cleaning', we don't change available bed count yet
+                    availableBeds = currentSectionData.availableBeds;
                 }
 
                 transaction.update(bedDocRef, updateData);
@@ -613,5 +616,3 @@ export default function HospitalDashboardPage() {
     </>
   );
 }
-
-    
