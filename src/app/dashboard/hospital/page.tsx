@@ -194,7 +194,7 @@ function BookingDialog({
     finalEndDate.setHours(endHour, 0, 0, 0);
     
     return { finalStartDate, finalEndDate };
-  }
+  };
 
   const handleBook = () => {
     const { finalStartDate, finalEndDate } = handleDateTimeChange();
@@ -220,7 +220,7 @@ function BookingDialog({
           setEndDate(defaultEndDate);
           setEndTime(format(defaultEndDate, 'HH:00'));
       }
-  }, [isOpen, defaultStartDate, defaultEndDate])
+  }, [isOpen, defaultStartDate, defaultEndDate]);
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -299,7 +299,7 @@ function BookingDialog({
                         </PopoverContent>
                     </Popover>
                     <Select value={endTime} onValueChange={setEndTime}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger><SelectValue /></SelectValue>
                         <SelectContent>
                             {timeOptions.map(time => <SelectItem key={`end-${time}`} value={time}>{time}</SelectItem>)}
                         </SelectContent>
@@ -333,11 +333,12 @@ export default function HospitalDashboardPage() {
       const now = new Date();
       const batch = writeBatch(db);
       let releasedCount = 0;
+      
+      const currentSections = sectionsData;
 
-      for (const section of sectionsData) {
-          const currentSection = sections.find(s => s.id === section.id);
-          const currentAvailableBeds = currentSection ? currentSection.availableBeds : section.availableBeds;
-          let newAvailableBeds = currentAvailableBeds;
+      for (const section of currentSections) {
+          let availableBedsCount = section.availableBeds;
+          let changed = false;
 
           for (const bed of section.beds) {
               if (bed.status === 'booked' && bed.bookingEndDate) {
@@ -352,14 +353,15 @@ export default function HospitalDashboardPage() {
                           bookingStartDate: null,
                           bookingEndDate: null,
                       });
-                      newAvailableBeds++;
+                      availableBedsCount++;
                       releasedCount++;
+                      changed = true;
                   }
               }
           }
-          if (newAvailableBeds !== currentAvailableBeds) {
+          if (changed) {
             const sectionDocRef = doc(db, 'users', user.uid, 'sections', section.id);
-            batch.update(sectionDocRef, { availableBeds: newAvailableBeds });
+            batch.update(sectionDocRef, { availableBeds: availableBedsCount });
           }
       }
 
@@ -374,7 +376,7 @@ export default function HospitalDashboardPage() {
               console.error("Error auto-releasing beds:", error);
           }
       }
-    }, [user, sections, toast]);
+    }, [user, toast]);
     
     useEffect(() => {
         if (!user) {
@@ -407,7 +409,7 @@ export default function HospitalDashboardPage() {
             const resolvedSections = await Promise.all(sectionsDataPromises);
             setSections(resolvedSections);
             setLoading(false);
-            // Check for expired beds after fetching new data
+            
             checkAndReleaseBeds(resolvedSections);
         }, (error) => {
             console.error("Error fetching sections: ", error);
@@ -416,14 +418,17 @@ export default function HospitalDashboardPage() {
         });
 
         const interval = setInterval(() => {
-            checkAndReleaseBeds(sections);
-        }, 60000); // Check every minute
+            setSections(currentSections => {
+              checkAndReleaseBeds(currentSections);
+              return currentSections;
+            });
+        }, 60000); 
 
         return () => {
             unsubscribe();
             clearInterval(interval);
         };
-    }, [user, toast, checkAndReleaseBeds, sections]);
+    }, [user, toast, checkAndReleaseBeds]);
     
 
     const handleBedClick = (sectionId: string, bed: BedType) => {
