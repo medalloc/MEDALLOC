@@ -1,0 +1,92 @@
+/**
+ * @file Firestore Security Rules
+ * @core_philosophy This ruleset enforces a strict user-ownership model for user profiles and their associated data.
+ *   Hospital sections and beds are nested under the corresponding user document (hospital).
+ *   Data validation is relaxed to allow for rapid prototyping but authorization is very strict.
+ * @data_structure
+ *   /users/{userId} - User profile information.  `userId` MUST match `auth.uid`.
+ *   /users/{userId}/sections/{sectionId} - Hospital sections owned by the hospital user.
+ *   /users/{userId}/sections/{sectionId}/beds/{bedId} - Beds within each hospital section.
+ * @key_security_decisions
+ *   - Users can only read/write their own profile data.
+ *   - Listing all users is disallowed.
+ *   - Hospital users can only manage their own hospital sections and beds.
+ *   - Only authenticated users can create profiles (self-registration).
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Controls access to user profile information.
+     * @path /users/{userId}
+     * @allow (create) - Authenticated user can create their own profile.
+     * @allow (get, update, delete) - Authenticated user can access their own profile.
+     * @deny (create) - Unauthorized user attempts to create a profile with a mismatched user ID.
+     * @deny (get, update, delete) - Unauthorized user attempts to access another user's profile.
+     * @deny (list) - Listing all users is disallowed.
+     * @principle Enforces document ownership and prevents unauthorized access to user profiles.
+     */
+    match /users/{userId} {
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.uid == request.auth.uid;
+      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to hospital sections owned by a hospital user.
+     * @path /users/{userId}/sections/{sectionId}
+     * @allow (create, get, update, delete, list) - Hospital user can manage their own hospital sections.
+     * @deny (create, get, update, delete, list) - Unauthorized user attempts to access another hospital's sections.
+     * @principle Enforces document ownership and prevents unauthorized access to hospital sections.
+     */
+    match /users/{userId}/sections/{sectionId} {
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to beds within a hospital section, owned by a hospital user.
+     * @path /users/{userId}/sections/{sectionId}/beds/{bedId}
+     * @allow (create, get, update, delete, list) - Hospital user can manage beds within their sections.
+     * @deny (create, get, update, delete, list) - Unauthorized user attempts to access another hospital's beds.
+     * @principle Enforces document ownership and prevents unauthorized access to beds.
+     */
+    match /users/{userId}/sections/{sectionId}/beds/{bedId} {
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+  }
+}
