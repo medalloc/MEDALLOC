@@ -12,6 +12,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
 import type { Bed as BedType } from '@/types/user';
 import { Badge } from '@/components/ui/badge';
+import { errorEmitter } from '@/lib/error-emitter';
+import { FirestorePermissionError } from '@/lib/errors';
 
 
 interface Booking extends BedType {
@@ -85,8 +87,14 @@ export default function MyBookingsPage() {
             setLoading(false);
         }
     }, (error) => {
-        console.error("Error fetching bookings:", error);
-        toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch your bookings.'});
+        if (error.code === 'permission-denied') {
+            const permissionError = new FirestorePermissionError({
+              path: bedsRef.path,
+              operation: 'list',
+            });
+            errorEmitter.emit('permission-error', permissionError);
+        }
+        toast({ variant: 'destructive', title: 'Error fetching bookings', description: 'You do not have permission to view bookings.' });
         setLoading(false);
     });
 
