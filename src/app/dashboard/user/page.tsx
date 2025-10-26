@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
@@ -17,8 +18,8 @@ export default function FindHospitalsPage() {
   const [hospitals, setHospitals] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedState, setSelectedState] = useState('');
-  const [selectedDistrict, setSelectedDistrict] = useState('');
+  const [selectedState, setSelectedState] = useState('all');
+  const [selectedDistrict, setSelectedDistrict] = useState('all');
   const [districts, setDistricts] = useState<string[]>([]);
   const { toast } = useToast();
 
@@ -46,21 +47,20 @@ export default function FindHospitalsPage() {
   }, [toast]);
 
   useEffect(() => {
-    if (selectedState) {
+    if (selectedState && selectedState !== 'all') {
       const stateData = indianStates.states.find(s => s.state === selectedState);
       setDistricts(stateData?.districts || []);
-      setSelectedDistrict(''); // Reset district when state changes
     } else {
       setDistricts([]);
-      setSelectedDistrict('');
     }
+    setSelectedDistrict('all'); // Reset district when state changes
   }, [selectedState]);
 
   const filteredHospitals = useMemo(() => {
     return hospitals.filter(hospital => {
       const matchesSearch = hospital.displayName?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesState = !selectedState || hospital.address?.state === selectedState;
-      const matchesDistrict = !selectedDistrict || hospital.address?.district === selectedDistrict;
+      const matchesState = selectedState === 'all' || hospital.address?.state === selectedState;
+      const matchesDistrict = selectedDistrict === 'all' || hospital.address?.district === selectedDistrict;
       return matchesSearch && matchesState && matchesDistrict;
     });
   }, [hospitals, searchTerm, selectedState, selectedDistrict]);
@@ -88,18 +88,18 @@ export default function FindHospitalsPage() {
                 <SelectValue placeholder="Filter by State" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All States</SelectItem>
+                <SelectItem value="all">All States</SelectItem>
                 {indianStates.states.map(state => (
                   <SelectItem key={state.state} value={state.state}>{state.state}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Select value={selectedDistrict} onValueChange={setSelectedDistrict} disabled={!selectedState}>
+            <Select value={selectedDistrict} onValueChange={setSelectedDistrict} disabled={!districts.length}>
               <SelectTrigger>
                 <SelectValue placeholder="Filter by District" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Districts</SelectItem>
+                <SelectItem value="all">All Districts</SelectItem>
                 {districts.map(district => (
                   <SelectItem key={district} value={district}>{district}</SelectItem>
                 ))}
