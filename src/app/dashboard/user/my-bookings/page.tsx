@@ -4,14 +4,17 @@
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useEffect, useState } from 'react';
-import { collectionGroup, query, where, getDocs, onSnapshot } from 'firebase/firestore';
+import { collectionGroup, query, where, onSnapshot, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Bed, Building, Calendar, Clock } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
+import type { Bed as BedType } from '@/types/user';
+import { Badge } from '@/components/ui/badge';
 
-interface Booking extends Bed {
+
+interface Booking extends BedType {
     hospitalId: string;
     hospitalName?: string;
     sectionId: string;
@@ -34,7 +37,7 @@ export default function MyBookingsPage() {
     const unsubscribe = onSnapshot(q, async (querySnapshot) => {
         try {
             const bookingsPromises = querySnapshot.docs.map(async (doc) => {
-                const data = doc.data() as Bed;
+                const data = doc.data() as BedType;
                 const pathParts = doc.ref.path.split('/');
                 const hospitalId = pathParts[1];
                 const sectionId = pathParts[3];
@@ -43,13 +46,20 @@ export default function MyBookingsPage() {
                 let sectionName = 'Unknown Section';
                 
                 try {
-                    const hospitalDoc = await getDoc(doc.ref.parent.parent?.parent?.parent!);
-                    if (hospitalDoc.exists()) {
-                         hospitalName = hospitalDoc.data().displayName || 'Unnamed Hospital';
+                    const hospitalDocRef = doc.ref.parent.parent?.parent?.parent;
+                    if(hospitalDocRef) {
+                        const hospitalDoc = await getDoc(hospitalDocRef);
+                        if (hospitalDoc.exists()) {
+                            hospitalName = hospitalDoc.data().displayName || 'Unnamed Hospital';
+                        }
                     }
-                    const sectionDoc = await getDoc(doc.ref.parent.parent!);
-                     if (sectionDoc.exists()) {
-                         sectionName = sectionDoc.data().name || 'Unnamed Section';
+
+                    const sectionDocRef = doc.ref.parent.parent;
+                    if(sectionDocRef) {
+                        const sectionDoc = await getDoc(sectionDocRef);
+                        if (sectionDoc.exists()) {
+                            sectionName = sectionDoc.data().name || 'Unnamed Section';
+                        }
                     }
                 } catch(e) {
                     console.error("Error fetching parent details:", e);
