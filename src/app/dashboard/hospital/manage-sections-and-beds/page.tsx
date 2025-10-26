@@ -175,18 +175,13 @@ export default function ManageSectionsAndBedsPage() {
         const beds = bedsSnapshot.docs.map(d => ({id: d.id, ...d.data()}));
         
         // Smart deletion: find beds with the highest numbers that are available
-        const allBedNumbers = Array.from({length: oldTotalBeds}, (_, i) => i + 1);
-        const existingBedNumbers = beds.map(b => parseInt(b.bedNumber.replace(/[^0-9]/g, ''), 10));
-        const highestExistingBedNumber = Math.max(0, ...existingBedNumbers);
-
-        // Sort beds to delete: available beds with highest numbers first
         const bedsToDelete = beds.filter(bed => {
-            const bedNum = parseInt(bed.bedNumber.replace(/[^0-9]/g, ''), 10);
+            const bedNum = parseInt((bed.bedNumber as string).replace(/[^0-9]/g, ''), 10);
             return bedNum > newTotalBeds;
         })
         .sort((a, b) => {
-            const aNum = parseInt(a.bedNumber.replace(/[^0-9]/g, ''), 10);
-            const bNum = parseInt(b.bedNumber.replace(/[^0-9]/g, ''), 10);
+            const aNum = parseInt((a.bedNumber as string).replace(/[^0-9]/g, ''), 10);
+            const bNum = parseInt((b.bedNumber as string).replace(/[^0-9]/g, ''), 10);
             if (a.status === 'available' && b.status !== 'available') return -1;
             if (a.status !== 'available' && b.status === 'available') return 1;
             return bNum - aNum; // Higher numbers first

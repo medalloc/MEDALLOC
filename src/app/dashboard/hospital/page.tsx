@@ -303,7 +303,7 @@ function BookingDialog({
                         </PopoverContent>
                     </Popover>
                     <Select value={endTime} onValueChange={setEndTime}>
-                        <SelectTrigger><SelectValue /></SelectValue>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
                             {timeOptions.map(time => <SelectItem key={`end-${time}`} value={time}>{time}</SelectItem>)}
                         </SelectContent>
@@ -398,8 +398,8 @@ export default function HospitalDashboardPage() {
                         bookingEndDate: bedData.bookingEndDate?.toDate ? bedData.bookingEndDate.toDate().toISOString() : bedData.bookingEndDate,
                     } as BedType;
                 }).sort((a, b) => {
-                    const aNum = parseInt(a.bedNumber.replace(/[^0-9]/g, ''), 10);
-                    const bNum = parseInt(b.bedNumber.replace(/[^0-9]/g, ''), 10);
+                    const aNum = parseInt((a.bedNumber || '0').replace(/[^0-9]/g, ''), 10);
+                    const bNum = parseInt((b.bedNumber || '0').replace(/[^0-9]/g, ''), 10);
                     return aNum - bNum;
                 });
                 return { id: sectionDoc.id, ...sectionData, beds };
@@ -416,10 +416,8 @@ export default function HospitalDashboardPage() {
         });
 
         const interval = setInterval(() => {
-            // We need to use the functional form of setSections to get the latest state
             setSections(currentSections => {
                 checkAndReleaseBeds(currentSections);
-                // Return the same state to avoid re-render if not needed, though onSnapshot will likely do it anyway
                 return currentSections;
             });
         }, 60000); // Check every minute
@@ -628,6 +626,3 @@ export default function HospitalDashboardPage() {
     </>
   );
 }
-
-
-    
