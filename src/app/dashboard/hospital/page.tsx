@@ -333,10 +333,8 @@ export default function HospitalDashboardPage() {
       const now = new Date();
       const batch = writeBatch(db);
       let releasedCount = 0;
-      
-      const currentSections = sectionsData;
 
-      for (const section of currentSections) {
+      for (const section of sectionsData) {
           let availableBedsCount = section.availableBeds;
           let changed = false;
 
@@ -419,8 +417,8 @@ export default function HospitalDashboardPage() {
 
         const interval = setInterval(() => {
             setSections(currentSections => {
-              checkAndReleaseBeds(currentSections);
-              return currentSections;
+                checkAndReleaseBeds(currentSections);
+                return currentSections;
             });
         }, 60000); 
 
@@ -621,3 +619,4 @@ export default function HospitalDashboardPage() {
     </>
   );
 }
+
