@@ -1,106 +1,95 @@
 /**
- * @file Overview
- * This ruleset enforces a strict user-ownership model for user profiles and their associated hospital data.
- * All data is nested under /users/{userId}, ensuring that only the authenticated user can access their own data.
- *
- * Data Structure:
- * - /users/{userId}: User profile information.
- * - /users/{userId}/sections/{sectionId}: Hospital sections managed by the user (if the user has a "hospital" role).
- * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Beds within a hospital section.
- *
- * Key Security Decisions:
- * - Users can only read and write their own profile data.
+ * @file Firestore Security Rules
+ * @core_philosophy This ruleset enforces a strict user-ownership model for user profiles
+ * and a role-based access control for hospital data.
+ * All user data is nested under /users/{userId}. Only the authenticated user can
+ * read or write their own profile data. Hospital sections and beds are managed under the hospital account
+ * @data_structure
+ * - /users/{userId}: Stores user profiles.
+ * - /users/{userId}/sections/{sectionId}: Stores hospital sections for a hospital user.
+ * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Stores individual beds within a hospital section.
+ * @key_security_decisions
+ * - Users can only access their own profile data.
  * - Only users with the "hospital" role can manage hospital sections and beds.
- * - Listing of hospital beds is restricted to the owning hospital.
- *
- * Denormalization for Authorization:
- * - The `uid` field in the UserProfile must match the `userId` in the path `/users/{userId}`.
+ * @denormalization_for_authorization
+ * - User roles are stored directly in the user profile document for efficient access control.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
+     * @description Allows users to read and write their own profile data.
      * @path /users/{userId}
-     * @allow (create) Authenticated user can create their own profile if the UID matches the document ID.
-     * @allow (get, update, delete) Authenticated user can get, update, and delete their own profile.
-     * @deny (create) User cannot create a profile with a mismatched UID.
-     * @deny (get, update, delete) User cannot get, update, or delete another user's profile.
-     * @principle Enforces document ownership for all operations.
+     * @allow (get, create, update, delete) - Authenticated user with matching UID.
+     * @deny (get, create, update, delete) - Any other user or unauthenticated user.
+     * @principle Enforces document ownership for writes.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
+        return request.auth.uid == userId;
       }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
-      allow delete: if isExistingOwner(userId);
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == request.auth.uid;
+        allow update: if isSignedIn() && isOwner(userId) && request.resource.data.uid == resource.data.uid;
+        allow delete: if isSignedIn() && isOwner(userId) && resource != null;
     }
 
     /**
-     * @description Controls access to hospital sections within a user's profile.
+     * @description Allows hospitals to manage their sections.
      * @path /users/{userId}/sections/{sectionId}
-     * @allow (create) Hospital user can create sections under their profile.
-     * @allow (get, list, update, delete) Hospital user can manage their own sections.
-     * @deny (create, get, list, update, delete) Non-hospital users cannot manage hospital sections.
-     * @deny (create, get, list, update, delete) Users cannot manage sections under another user's profile.
-     * @principle Restricts access to hospital sections to authorized hospital users only.
+     * @allow (create, update, delete) - User with "hospital" role and matching UID.
+     * @deny (create, update, delete) - Any other user or unauthenticated user.
+     * @principle Enforces role-based access control for hospital data.
      */
     match /users/{userId}/sections/{sectionId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
       function isHospital(userId) {
         return get(/databases/$(database)/documents/users/$(userId)).data.role == 'hospital';
       }
-
-      function isHospitalOwner(userId) {
-          return request.auth != null && request.auth.uid == userId && isHospital(userId);
-      }
-
-      function isExistingHospitalOwner(userId) {
-        return isHospitalOwner(userId) && resource != null;
-      }
-
-      allow get: if isHospitalOwner(userId);
-      allow list: if isHospitalOwner(userId);
-      allow create: if isHospitalOwner(userId);
-      allow update: if isExistingHospitalOwner(userId);
-      allow delete: if isExistingHospitalOwner(userId);
+        allow get: if isSignedIn() && isOwner(userId) && isHospital(userId);
+        allow list: if isSignedIn() && isOwner(userId) && isHospital(userId);
+        allow create: if isSignedIn() && isOwner(userId) && isHospital(userId);
+        allow update: if isSignedIn() && isOwner(userId) && isHospital(userId) && resource != null;
+        allow delete: if isSignedIn() && isOwner(userId) && isHospital(userId) && resource != null;
     }
 
     /**
-     * @description Controls access to beds within a hospital section.
+     * @description Allows hospitals to manage beds within their sections.
      * @path /users/{userId}/sections/{sectionId}/beds/{bedId}
-     * @allow (create) Hospital user can create beds within their sections.
-     * @allow (get, list, update, delete) Hospital user can manage beds within their sections.
-     * @deny (create, get, list, update, delete) Non-hospital users cannot manage beds.
-     * @deny (create, get, list, update, delete) Users cannot manage beds in another user's sections.
-     * @principle Restricts bed management to authorized hospital users only.
+     * @allow (create, update, delete) - User with "hospital" role and matching UID.
+     * @deny (create, update, delete) - Any other user or unauthenticated user.
+     * @principle Enforces role-based access control for hospital data.
      */
     match /users/{userId}/sections/{sectionId}/beds/{bedId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
       function isHospital(userId) {
         return get(/databases/$(database)/documents/users/$(userId)).data.role == 'hospital';
       }
-
-      function isHospitalOwner(userId) {
-          return request.auth != null && request.auth.uid == userId && isHospital(userId);
-      }
-
-      function isExistingHospitalOwner(userId) {
-        return isHospitalOwner(userId) && resource != null;
-      }
-
-      allow get: if isHospitalOwner(userId);
-      allow list: if isHospitalOwner(userId);
-      allow create: if isHospitalOwner(userId);
-      allow update: if isExistingHospitalOwner(userId);
-      allow delete: if isExistingHospitalOwner(userId);
+        allow get: if isSignedIn() && isOwner(userId) && isHospital(userId);
+        allow list: if isSignedIn() && isOwner(userId) && isHospital(userId);
+        allow create: if isSignedIn() && isOwner(userId) && isHospital(userId);
+        allow update: if isSignedIn() && isOwner(userId) && isHospital(userId) && resource != null;
+        allow delete: if isSignedIn() && isOwner(userId) && isHospital(userId) && resource != null;
     }
   }
 }
