@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, runTransaction, query, getDoc, Timestamp } from 'firebase/firestore';
+import { collection, onSnapshot, doc, runTransaction, query, getDoc, getDocs, Timestamp } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Bed, BedDouble, BedSingle, Calendar as CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -426,3 +426,5 @@ export default function HospitalPublicPage() {
         </>
     );
 }
+
+    
