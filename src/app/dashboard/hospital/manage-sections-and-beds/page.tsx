@@ -33,6 +33,16 @@ interface HospitalSection extends SectionFormValues {
   availableBeds: number;
 }
 
+// Helper to generate a short code for the section name
+const generateSectionCode = (name: string) => {
+  if (!name) return 'SEC';
+  const words = name.split(/\s+/);
+  if (words.length > 1) {
+    return words.map(word => word[0]).join('').toUpperCase().slice(0, 3);
+  }
+  return name.slice(0, 3).toUpperCase();
+};
+
 export default function ManageSectionsAndBedsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -115,9 +125,11 @@ export default function ManageSectionsAndBedsPage() {
       // Batch write beds
       const batch = writeBatch(db);
       const bedsCollection = collection(db, 'users', user.uid, 'sections', sectionDocRef.id, 'beds');
+      const sectionCode = generateSectionCode(finalData.name);
       for (let i = 1; i <= finalData.totalBeds; i++) {
         const bedDoc = doc(bedsCollection);
-        batch.set(bedDoc, { bedNumber: `Bed ${i}`, status: 'available' });
+        const bedNumber = `${sectionCode}${(i).toString().padStart(2, '0')}`;
+        batch.set(bedDoc, { bedNumber, status: 'available' });
       }
       await batch.commit();
 
@@ -150,9 +162,11 @@ export default function ManageSectionsAndBedsPage() {
 
       if (newTotalBeds > oldTotalBeds) {
         // Add new beds
+        const sectionCode = generateSectionCode(selectedSection.name);
         for (let i = oldTotalBeds + 1; i <= newTotalBeds; i++) {
           const bedDoc = doc(bedsCollectionRef);
-          batch.set(bedDoc, { bedNumber: `Bed ${i}`, status: 'available' });
+          const bedNumber = `${sectionCode}${i.toString().padStart(2, '0')}`;
+          batch.set(bedDoc, { bedNumber, status: 'available' });
         }
         newAvailableBeds += (newTotalBeds - oldTotalBeds);
       } else if (newTotalBeds < oldTotalBeds) {
@@ -421,5 +435,3 @@ export default function ManageSectionsAndBedsPage() {
     </div>
   );
 }
-
-    

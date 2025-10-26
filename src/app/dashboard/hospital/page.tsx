@@ -4,9 +4,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, Timestamp, updateDoc } from 'firebase/firestore';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Bed, BedDouble, BedSingle, Loader2, Search, Calendar as CalendarIcon, Info } from 'lucide-react';
+import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, Timestamp } from 'firebase/firestore';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Bed, BedDouble, BedSingle, Loader2, Search, Calendar as CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -60,7 +60,11 @@ const timeOptions = Array.from({ length: 24 }, (_, i) => {
 
 function formatBookingDate(isoString?: string) {
     if (!isoString) return 'N/A';
-    return format(new Date(isoString), "MMM d, yyyy 'at' h:mm a");
+    try {
+        return format(new Date(isoString), "MMM d, yyyy 'at' h:mm a");
+    } catch (e) {
+        return 'Invalid Date';
+    }
 }
 
 function BedStatusDialog({
@@ -205,12 +209,10 @@ function BookingDialog({
       toast({ variant: 'destructive', title: 'Error', description: 'Please search and select a patient.'});
       return;
     }
-
     if (!startDate || !endDate) {
       toast({ variant: 'destructive', title: 'Error', description: 'Please select a valid start and end date.' });
       return;
     }
-
     const [startHour] = startTime.split(':').map(Number);
     const finalStartDate = new Date(startDate);
     finalStartDate.setHours(startHour, 0, 0, 0);
@@ -255,7 +257,6 @@ function BookingDialog({
             )}
             
              <div className="grid grid-cols-2 gap-4">
-                {/* Start Date/Time */}
                 <div className="space-y-2">
                     <p className="text-sm font-medium">Start Date & Time</p>
                     <Popover>
@@ -282,7 +283,6 @@ function BookingDialog({
                         </SelectContent>
                     </Select>
                 </div>
-                {/* End Date/Time */}
                 <div className="space-y-2">
                     <p className="text-sm font-medium">End Date & Time</p>
                     <Popover>
@@ -323,7 +323,6 @@ function BookingDialog({
   );
 }
 
-
 export default function HospitalDashboardPage() {
     const { user } = useAuth();
     const { toast } = useToast();
@@ -333,48 +332,40 @@ export default function HospitalDashboardPage() {
     const [statusBed, setStatusBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
 
     const checkAndReleaseBeds = useCallback((currentSections: Section[]) => {
-        if (!user) return;
+        if (!user || currentSections.length === 0) return;
         const now = new Date();
         const batch = writeBatch(db);
         let releasedCount = 0;
-        const sectionsToUpdate: { [sectionId: string]: number } = {};
-
-        for (const section of currentSections) {
-            let availableBedsCount = section.availableBeds;
-            let changed = false;
-            for (const bed of section.beds) {
+        
+        currentSections.forEach(section => {
+            section.beds.forEach(bed => {
                 if (bed.status === 'booked' && bed.bookingEndDate) {
-                    const endDate = new Date(bed.bookingEndDate);
-                    if (now > endDate) {
-                        const bedDocRef = doc(db, 'users', user.uid, 'sections', section.id, 'beds', bed.id);
-                        batch.update(bedDocRef, {
-                            status: 'available',
-                            patientName: null,
-                            patientEmail: null,
-                            patientUid: null,
-                            bookingStartDate: null,
-                            bookingEndDate: null,
-                        });
-                        availableBedsCount++;
-                        releasedCount++;
-                        changed = true;
+                    try {
+                        const endDate = new Date(bed.bookingEndDate);
+                        if (now > endDate) {
+                            const bedDocRef = doc(db, 'users', user.uid, 'sections', section.id, 'beds', bed.id);
+                            batch.update(bedDocRef, {
+                                status: 'cleaning',
+                                patientName: null,
+                                patientEmail: null,
+                                patientUid: null,
+                                bookingStartDate: null,
+                                bookingEndDate: null,
+                            });
+                            releasedCount++;
+                        }
+                    } catch (e) {
+                        console.error("Invalid booking end date for bed:", bed.bedNumber, bed.bookingEndDate);
                     }
                 }
-            }
-            if (changed) {
-                sectionsToUpdate[section.id] = availableBedsCount;
-            }
-        }
+            });
+        });
 
         if (releasedCount > 0) {
-            for (const [sectionId, availableBeds] of Object.entries(sectionsToUpdate)) {
-                const sectionDocRef = doc(db, 'users', user.uid, 'sections', sectionId);
-                batch.update(sectionDocRef, { availableBeds });
-            }
             batch.commit().then(() => {
                 toast({
                     title: "Beds Released",
-                    description: `${releasedCount} bed(s) have been automatically released.`,
+                    description: `${releasedCount} bed(s) have finished their booking period and are now cleaning.`,
                 });
             }).catch(error => {
                 console.error("Error auto-releasing beds:", error);
@@ -396,8 +387,7 @@ export default function HospitalDashboardPage() {
             const sectionsDataPromises = sectionsSnapshot.docs.map(async (sectionDoc) => {
                 const sectionData = sectionDoc.data() as HospitalSection;
                 const bedsCollection = collection(db, 'users', user.uid, 'sections', sectionDoc.id, 'beds');
-                const bedsQuery = query(bedsCollection);
-                const bedsSnapshot = await getDocs(bedsQuery);
+                const bedsSnapshot = await getDocs(bedsCollection);
                 const beds = bedsSnapshot.docs.map(bedDoc => {
                     const bedData = bedDoc.data();
                     return {
@@ -406,26 +396,28 @@ export default function HospitalDashboardPage() {
                         bookingStartDate: bedData.bookingStartDate?.toDate ? bedData.bookingStartDate.toDate().toISOString() : bedData.bookingStartDate,
                         bookingEndDate: bedData.bookingEndDate?.toDate ? bedData.bookingEndDate.toDate().toISOString() : bedData.bookingEndDate,
                     } as BedType;
-                }).sort((a, b) => parseInt(a.bedNumber.split(' ')[1]) - parseInt(b.bedNumber.split(' ')[1]));
+                }).sort((a, b) => {
+                    const aNum = parseInt(a.bedNumber.replace(/[^0-9]/g, ''), 10);
+                    const bNum = parseInt(b.bedNumber.replace(/[^0-9]/g, ''), 10);
+                    return aNum - bNum;
+                });
                 return { id: sectionDoc.id, ...sectionData, beds };
             });
 
             const resolvedSections = await Promise.all(sectionsDataPromises);
             setSections(resolvedSections);
             setLoading(false);
-            checkAndReleaseBeds(resolvedSections); // Initial check
+            checkAndReleaseBeds(resolvedSections);
         }, (error) => {
             console.error("Error fetching sections: ", error);
             toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch hospital data.' });
             setLoading(false);
         });
 
-        // Setup interval for auto-releasing beds
         const interval = setInterval(() => {
-             // We pass the current state to avoid dependency issues
             setSections(currentSections => {
                 checkAndReleaseBeds(currentSections);
-                return currentSections; // Return state unmodified to prevent extra renders
+                return currentSections;
             });
         }, 60000); // Check every minute
 
@@ -469,8 +461,15 @@ export default function HospitalDashboardPage() {
                     updateData.patientUid = null;
                     updateData.bookingStartDate = null;
                     updateData.bookingEndDate = null;
+                } else if (newStatus === 'cleaning') {
+                     // This happens when 'booked' -> 'cleaning'
+                    // Available beds count does not change yet, but we clear patient data
+                    updateData.patientName = null;
+                    updateData.patientEmail = null;
+                    updateData.patientUid = null;
+                    updateData.bookingStartDate = null;
+                    updateData.bookingEndDate = null;
                 }
-                // When moving from 'booked' to 'cleaning', available bed count doesn't change yet.
 
                 transaction.update(bedDocRef, updateData);
                 if (availableBeds !== currentSectionData.availableBeds) {
@@ -591,15 +590,15 @@ export default function HospitalDashboardPage() {
                                                         )}
                                                     >
                                                         <Icon className="h-5 w-5 md:h-6 md:w-6" />
-                                                        <span className="text-xs font-mono">{bed.bedNumber.split(' ')[1]}</span>
+                                                        <span className="text-xs font-mono">{bed.bedNumber}</span>
                                                     </button>
                                                 </TooltipTrigger>
                                                 <TooltipContent className="text-sm">
                                                     <p className="font-semibold">{bed.bedNumber} - {config.label}</p>
-                                                    {bed.status === 'booked' && bed.patientName && (
+                                                    {bed.status === 'booked' && (
                                                       <div className="text-xs space-y-1 mt-2 border-t pt-2">
-                                                          <p><strong>Patient:</strong> {bed.patientName}</p>
-                                                          <p><strong>Email:</strong> {bed.patientEmail}</p>
+                                                          <p><strong>Patient:</strong> {bed.patientName || 'N/A'}</p>
+                                                          <p><strong>Email:</strong> {bed.patientEmail || 'N/A'}</p>
                                                           <p><strong>From:</strong> {formatBookingDate(bed.bookingStartDate)}</p>
                                                           <p><strong>To:</strong> {formatBookingDate(bed.bookingEndDate)}</p>
                                                       </div>
