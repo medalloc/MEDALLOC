@@ -1,88 +1,53 @@
-/**
- * @fileoverview Firestore Security Rules for the application.
- *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for user profiles and a role-based access control for hospital data.
- * Only authenticated users can access their own profiles, and only users with the "hospital" role can create, update, or delete hospital sections and beds under their user ID.
- *
- * Data Structure:
- * - /users/{userId}: Stores user profile information.
- * - /users/{userId}/sections/{sectionId}: Stores hospital sections (departments).
- * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Stores individual bed information.
- *
- * Key Security Decisions:
- * - Users can only read and write their own profile data.
- * - Only users with the "hospital" role can manage hospital sections and beds under their user ID.
- * - Data validation is relaxed to allow rapid prototyping, focusing on ownership and role-based access control.
- * - Listing of user documents is denied to prevent information disclosure.
- *
- * Denormalization for Authorization:
- * The `role` field in the UserProfile is used for authorization, avoiding the need for separate role lookup.
- */
+
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+  
+    // Helper function to check if a user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if the user is the owner of the document
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
 
-    /**
-     * @description Controls access to user profile documents.
-     * @path /users/{userId}
-     * @allow (get, create, update, delete) if the user is the owner of the profile.
-     * @deny (list) to prevent unauthorized listing of user profiles.
-     * @principle Enforces document ownership for all operations.
-     */
+    // Rules for the users collection
     match /users/{userId} {
-      function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
-      }
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+      // Allow user to read/write their own profile
+      allow read, write: if isOwner(userId);
+      
+      // Allow any authenticated user to read a hospital's profile
+      allow get: if isAuthenticated() && resource.data.role == 'hospital';
+      
+      // Allow any authenticated user to list all hospitals
+      allow list: if isAuthenticated() && request.query.get('where')[0][0] == 'role' && request.query.get('where')[0][2] == 'hospital';
     }
 
-    /**
-     * @description Controls access to hospital sections within a user's profile.
-     * @path /users/{userId}/sections/{sectionId}
-     * @allow (create, update, delete) if the user has the "hospital" role.
-     * @allow (get, list) if the user has the "hospital" role.
-     * @deny (create, update, delete) if the user does not have the "hospital" role.
-     * @principle Enforces role-based access control for hospital data.
-     */
-    match /users/{userId}/sections/{sectionId} {
-      function isHospitalRole(userId) {
-        return get(/databases/$(database)/documents/users/$(userId)).data.role == 'hospital';
-      }
-
-      allow get: if isSignedIn() && isHospitalRole(userId);
-      allow list: if isSignedIn() && isHospitalRole(userId);
-      allow create: if isSignedIn() && isHospitalRole(userId);
-      allow update: if isSignedIn() && isHospitalRole(userId);
-      allow delete: if isSignedIn() && isHospitalRole(userId);
+    // Rules for hospital sections
+    match /users/{hospitalId}/sections/{sectionId} {
+        // Allow any authenticated user to read hospital sections
+        allow get, list: if isAuthenticated() && get(/databases/$(database)/documents/users/$(hospitalId)).data.role == 'hospital';
+        
+        // Only allow hospital owner to create, update, delete their own sections
+        allow write: if isOwner(hospitalId);
     }
+    
+    // Rules for beds within a section
+    match /users/{hospitalId}/sections/{sectionId}/beds/{bedId} {
+        // Allow any authenticated user to read bed information
+        allow get, list: if isAuthenticated() && get(/databases/$(database)/documents/users/$(hospitalId)).data.role == 'hospital';
+        
+        // Allow hospital owner to write to their own beds
+        allow write: if isOwner(hospitalId);
 
-    /**
-     * @description Controls access to beds within a hospital section.
-     * @path /users/{userId}/sections/{sectionId}/beds/{bedId}
-     * @allow (create, update, delete) if the user has the "hospital" role.
-     * @allow (get, list) if the user has the "hospital" role.
-     * @deny (create, update, delete) if the user does not have the "hospital" role.
-     * @principle Enforces role-based access control for hospital data.
-     */
-    match /users/{userId}/sections/{sectionId}/beds/{bedId} {
-      function isHospitalRole(userId) {
-        return get(/databases/$(database)/documents/users/$(userId)).data.role == 'hospital';
-      }
-
-      allow get: if isSignedIn() && isHospitalRole(userId);
-      allow list: if isSignedIn() && isHospitalRole(userId);
-      allow create: if isSignedIn() && isHospitalRole(userId);
-      allow update: if isSignedIn() && isHospitalRole(userId);
-      allow delete: if isSignedIn() && isHospitalRole(userId);
+        // Allow authenticated users to book an available bed
+        allow update: if isAuthenticated()
+                      && request.resource.data.status == 'booked'
+                      && resource.data.status == 'available'
+                      && request.resource.data.patientUid == request.auth.uid;
     }
   }
 }
