@@ -22,6 +22,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowLeft } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
+import { errorEmitter } from '@/lib/error-emitter';
+import { FirestorePermissionError } from '@/lib/errors';
 
 interface Section extends HospitalSection {
   beds: BedType[];
@@ -215,6 +217,16 @@ export default function HospitalPublicPage() {
                 toast({ variant: 'destructive', title: 'Error', description: 'Hospital not found.' });
                 setHospital(null);
             }
+        }, (error) => {
+            if (error.code === 'permission-denied') {
+                const permissionError = new FirestorePermissionError({
+                    path: hospitalDocRef.path,
+                    operation: 'get',
+                });
+                errorEmitter.emit('permission-error', permissionError);
+            }
+            toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch hospital data.' });
+            setHospital(null);
         });
 
         // Fetch sections and beds
@@ -245,8 +257,14 @@ export default function HospitalPublicPage() {
             setSections(resolvedSections);
             setLoading(false);
         }, (error) => {
-            console.error("Error fetching sections: ", error);
-            toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch hospital data.' });
+             if (error.code === 'permission-denied') {
+                const permissionError = new FirestorePermissionError({
+                    path: sectionsCollection.path,
+                    operation: 'list',
+                });
+                errorEmitter.emit('permission-error', permissionError);
+            }
+            toast({ variant: 'destructive', title: 'Error', description: 'Could not fetch hospital section data.' });
             setLoading(false);
         });
 
@@ -275,6 +293,15 @@ export default function HospitalPublicPage() {
         const bedDocRef = doc(db, 'users', hospitalId, 'sections', sectionId, 'beds', bed.id);
         const sectionDocRef = doc(db, 'users', hospitalId, 'sections', sectionId);
         
+        const updateData = {
+          status: 'booked' as const,
+          patientName: currentUserData.displayName,
+          patientEmail: currentUserData.email,
+          patientUid: currentUserData.uid,
+          bookingStartDate: Timestamp.fromDate(startDate),
+          bookingEndDate: Timestamp.fromDate(endDate),
+        };
+        
         try {
             await runTransaction(db, async (transaction) => {
                 const sectionDoc = await transaction.get(sectionDocRef);
@@ -284,22 +311,23 @@ export default function HospitalPublicPage() {
 
                 let availableBeds = sectionDoc.data().availableBeds - 1;
                 
-                transaction.update(bedDocRef, { 
-                    status: 'booked',
-                    patientName: currentUserData.displayName,
-                    patientEmail: currentUserData.email,
-                    patientUid: currentUserData.uid,
-                    bookingStartDate: Timestamp.fromDate(startDate),
-                    bookingEndDate: Timestamp.fromDate(endDate),
-                });
+                transaction.update(bedDocRef, updateData);
                 transaction.update(sectionDocRef, { availableBeds: Math.max(0, availableBeds) });
             });
 
             toast({ title: 'Success', description: `Bed ${bed.bedNumber} booked successfully.` });
             router.push('/dashboard/user/my-bookings');
         } catch (error: any) {
-            console.error("Error booking bed:", error);
-            toast({ variant: 'destructive', title: 'Booking Failed', description: error.message || 'Could not complete the booking.' });
+             if (error.code === 'permission-denied') {
+                const permissionError = new FirestorePermissionError({
+                    path: bedDocRef.path,
+                    operation: 'update',
+                    requestResourceData: updateData,
+                });
+                errorEmitter.emit('permission-error', permissionError);
+             } else {
+                toast({ variant: 'destructive', title: 'Booking Failed', description: error.message || 'Could not complete the booking.' });
+             }
         } finally {
             setBookingBed(null);
         }
@@ -427,4 +455,3 @@ export default function HospitalPublicPage() {
     );
 }
 
-    
