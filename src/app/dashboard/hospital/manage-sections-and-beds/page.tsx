@@ -173,8 +173,26 @@ export default function ManageSectionsAndBedsPage() {
         // Delete extra beds, preferring to delete available ones first
         const bedsSnapshot = await getDocs(query(bedsCollectionRef));
         const beds = bedsSnapshot.docs.map(d => ({id: d.id, ...d.data()}));
-        const bedsToDelete = beds.sort((a, b) => a.status === 'available' ? -1 : 1).slice(0, oldTotalBeds - newTotalBeds);
         
+        // Smart deletion: find beds with the highest numbers that are available
+        const allBedNumbers = Array.from({length: oldTotalBeds}, (_, i) => i + 1);
+        const existingBedNumbers = beds.map(b => parseInt(b.bedNumber.replace(/[^0-9]/g, ''), 10));
+        const highestExistingBedNumber = Math.max(0, ...existingBedNumbers);
+
+        // Sort beds to delete: available beds with highest numbers first
+        const bedsToDelete = beds.filter(bed => {
+            const bedNum = parseInt(bed.bedNumber.replace(/[^0-9]/g, ''), 10);
+            return bedNum > newTotalBeds;
+        })
+        .sort((a, b) => {
+            const aNum = parseInt(a.bedNumber.replace(/[^0-9]/g, ''), 10);
+            const bNum = parseInt(b.bedNumber.replace(/[^0-9]/g, ''), 10);
+            if (a.status === 'available' && b.status !== 'available') return -1;
+            if (a.status !== 'available' && b.status === 'available') return 1;
+            return bNum - aNum; // Higher numbers first
+        })
+        .slice(0, oldTotalBeds - newTotalBeds);
+
         let availableBedsDeleted = 0;
         bedsToDelete.forEach(bed => {
           if (bed.status === 'available') {
@@ -435,3 +453,5 @@ export default function ManageSectionsAndBedsPage() {
     </div>
   );
 }
+
+    

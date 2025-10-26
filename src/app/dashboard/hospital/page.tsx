@@ -416,11 +416,13 @@ export default function HospitalDashboardPage() {
         });
 
         const interval = setInterval(() => {
+            // We need to use the functional form of setSections to get the latest state
             setSections(currentSections => {
                 checkAndReleaseBeds(currentSections);
+                // Return the same state to avoid re-render if not needed, though onSnapshot will likely do it anyway
                 return currentSections;
             });
-        }, 60000);
+        }, 60000); // Check every minute
 
         return () => {
             unsubscribe();
@@ -462,6 +464,7 @@ export default function HospitalDashboardPage() {
                     updateData.bookingStartDate = null;
                     updateData.bookingEndDate = null;
                 } else if (newStatus === 'cleaning') {
+                    // When a bed moves from 'booked' to 'cleaning', the number of available beds does not change.
                     updateData.patientName = null;
                     updateData.patientEmail = null;
                     updateData.patientUid = null;
@@ -625,5 +628,6 @@ export default function HospitalDashboardPage() {
     </>
   );
 }
+
 
     
