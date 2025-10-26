@@ -4,15 +4,15 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, Timestamp } from 'firebase/firestore';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Bed, BedDouble, BedSingle, Loader2, Search, Calendar as CalendarIcon } from 'lucide-react';
+import { collection, onSnapshot, doc, runTransaction, query, where, getDocs, writeBatch, Timestamp, updateDoc } from 'firebase/firestore';
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Bed, BedDouble, BedSingle, Loader2, Search, Calendar as CalendarIcon, Info } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { UserProfile, Bed as BedType, HospitalSection } from '@/types/user';
@@ -53,16 +53,83 @@ const bedStatusConfig = {
   },
 };
 
-const nextStatus: Record<BedType['status'], BedType['status']> = {
-  available: 'booked',
-  booked: 'cleaning',
-  cleaning: 'available',
-};
-
 const timeOptions = Array.from({ length: 24 }, (_, i) => {
     const hour = i.toString().padStart(2, '0');
     return `${hour}:00`;
 });
+
+function formatBookingDate(isoString?: string) {
+    if (!isoString) return 'N/A';
+    return format(new Date(isoString), "MMM d, yyyy 'at' h:mm a");
+}
+
+function BedStatusDialog({
+    isOpen,
+    onClose,
+    onStatusChange,
+    bedInfo,
+}: {
+    isOpen: boolean;
+    onClose: () => void;
+    onStatusChange: (newStatus: BedType['status']) => void;
+    bedInfo: { sectionId: string; bed: BedType } | null;
+}) {
+    if (!bedInfo) return null;
+
+    const { bed } = bedInfo;
+    const config = bedStatusConfig[bed.status];
+
+    const handleAction = () => {
+        if (bed.status === 'booked') {
+            onStatusChange('cleaning');
+        } else if (bed.status === 'cleaning') {
+            onStatusChange('available');
+        }
+    };
+
+    return (
+        <Dialog open={isOpen} onOpenChange={onClose}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center">
+                        <config.icon className="mr-2 h-5 w-5" />
+                        Bed Details: {bed.bedNumber}
+                    </DialogTitle>
+                     <DialogDescription>
+                        Current status: <span className={cn("font-semibold", config.textColor)}>{config.label}</span>
+                    </DialogDescription>
+                </DialogHeader>
+
+                {bed.status === 'booked' && (
+                    <div className="py-4 text-sm space-y-2">
+                        <h4 className="font-semibold text-foreground">Booking Information</h4>
+                        <div className="p-4 bg-muted rounded-lg space-y-1">
+                            <p><strong>Patient:</strong> {bed.patientName || 'N/A'}</p>
+                            <p><strong>Email:</strong> {bed.patientEmail || 'N/A'}</p>
+                            <p><strong>From:</strong> {formatBookingDate(bed.bookingStartDate)}</p>
+                            <p><strong>To:</strong> {formatBookingDate(bed.bookingEndDate)}</p>
+                        </div>
+                    </div>
+                )}
+                
+                {bed.status === 'cleaning' && (
+                     <div className="py-4 text-sm space-y-2 text-center">
+                        <p className="text-muted-foreground">This bed is currently undergoing cleaning and sanitization.</p>
+                     </div>
+                )}
+
+                <DialogFooter>
+                    <Button variant="ghost" onClick={onClose}>Close</Button>
+                    {(bed.status === 'booked' || bed.status === 'cleaning') && (
+                         <Button onClick={handleAction}>
+                            {bed.status === 'booked' ? 'End Booking & Start Cleaning' : 'Mark as Available'}
+                        </Button>
+                    )}
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
 
 function BookingDialog({
   isOpen,
@@ -153,7 +220,7 @@ function BookingDialog({
           setEndDate(defaultEndDate);
           setEndTime(format(defaultEndDate, 'HH:00'));
       }
-  }, [isOpen])
+  }, [isOpen, defaultStartDate, defaultEndDate])
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -259,6 +326,7 @@ export default function HospitalDashboardPage() {
     const [sections, setSections] = useState<Section[]>([]);
     const [loading, setLoading] = useState(true);
     const [bookingBed, setBookingBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
+    const [statusBed, setStatusBed] = useState<{ sectionId: string; bed: BedType } | null>(null);
 
     const checkAndReleaseBeds = async (sectionsData: Section[]) => {
       if (!user) return;
@@ -267,6 +335,10 @@ export default function HospitalDashboardPage() {
       let releasedCount = 0;
 
       for (const section of sectionsData) {
+          const currentSection = sections.find(s => s.id === section.id);
+          const currentAvailableBeds = currentSection ? currentSection.availableBeds : section.availableBeds;
+          let newAvailableBeds = currentAvailableBeds;
+
           for (const bed of section.beds) {
               if (bed.status === 'booked' && bed.bookingEndDate) {
                   const endDate = new Date(bed.bookingEndDate);
@@ -274,19 +346,20 @@ export default function HospitalDashboardPage() {
                       const bedDocRef = doc(db, 'users', user.uid, 'sections', section.id, 'beds', bed.id);
                       batch.update(bedDocRef, { 
                           status: 'available',
-                          patientName: undefined,
-                          patientEmail: undefined,
-                          patientUid: undefined,
-                          bookingStartDate: undefined,
-                          bookingEndDate: undefined,
+                          patientName: null,
+                          patientEmail: null,
+                          patientUid: null,
+                          bookingStartDate: null,
+                          bookingEndDate: null,
                       });
-
-                      // Also update section's available bed count
-                      const sectionDocRef = doc(db, 'users', user.uid, 'sections', section.id);
-                      batch.update(sectionDocRef, { availableBeds: section.availableBeds + 1 });
+                      newAvailableBeds++;
                       releasedCount++;
                   }
               }
+          }
+          if (newAvailableBeds !== currentAvailableBeds) {
+            const sectionDocRef = doc(db, 'users', user.uid, 'sections', section.id);
+            batch.update(sectionDocRef, { availableBeds: newAvailableBeds });
           }
       }
 
@@ -342,51 +415,62 @@ export default function HospitalDashboardPage() {
             setLoading(false);
         });
 
-        return () => unsubscribe();
+        const interval = setInterval(() => {
+            checkAndReleaseBeds(sections);
+        }, 60000); // Check every minute
+
+        return () => {
+            unsubscribe();
+            clearInterval(interval);
+        };
     }, [user, toast]);
     
 
-    const handleBedStatusChange = async (sectionId: string, bed: BedType) => {
-        if (!user) return;
-        
-        const { id: bedId, status: currentStatus } = bed;
-        const newStatus = nextStatus[currentStatus];
-
-        if (newStatus === 'booked') {
+    const handleBedClick = (sectionId: string, bed: BedType) => {
+        if (bed.status === 'available') {
             setBookingBed({ sectionId, bed });
-            return;
+        } else {
+            setStatusBed({ sectionId, bed });
         }
+    };
+    
+    const handleStatusChangeFromDialog = async (newStatus: BedType['status']) => {
+        if (!user || !statusBed) return;
 
-        const bedDocRef = doc(db, 'users', user.uid, 'sections', sectionId, 'beds', bedId);
+        const { sectionId, bed } = statusBed;
+        const bedDocRef = doc(db, 'users', user.uid, 'sections', sectionId, 'beds', bed.id);
         const sectionDocRef = doc(db, 'users', user.uid, 'sections', sectionId);
 
         try {
             await runTransaction(db, async (transaction) => {
                 const sectionDoc = await transaction.get(sectionDocRef);
                 if (!sectionDoc.exists()) throw "Section does not exist!";
+
+                const currentSectionData = sectionDoc.data() as HospitalSection;
+                let availableBeds = currentSectionData.availableBeds;
                 
-                let availableBeds = sectionDoc.data().availableBeds;
                 const updateData: Partial<BedType> & { [key: string]: any } = { status: newStatus };
 
-                if (currentStatus === 'booked' && newStatus === 'cleaning') {
-                    // Bed is being cleaned after booking, count remains unavailable for now.
-                    // Patient info is kept for reference until bed becomes available.
-                } else if (newStatus === 'available') {
-                    availableBeds = Math.min(sectionDoc.data().totalBeds, availableBeds + 1);
-                    // Clear patient info when bed becomes available
-                    updateData.patientName = undefined;
-                    updateData.patientEmail = undefined;
-                    updateData.patientUid = undefined;
-                    updateData.bookingStartDate = undefined;
-                    updateData.bookingEndDate = undefined;
+                if (newStatus === 'available') {
+                    availableBeds = Math.min(currentSectionData.totalBeds, availableBeds + 1);
+                    updateData.patientName = null;
+                    updateData.patientEmail = null;
+                    updateData.patientUid = null;
+                    updateData.bookingStartDate = null;
+                    updateData.bookingEndDate = null;
                 }
-                
+
                 transaction.update(bedDocRef, updateData);
-                transaction.update(sectionDocRef, { availableBeds });
+                if (availableBeds !== currentSectionData.availableBeds) {
+                    transaction.update(sectionDocRef, { availableBeds });
+                }
             });
+            toast({ title: 'Success', description: `Bed ${bed.bedNumber} is now ${newStatus}.` });
         } catch (error) {
-            console.error("Error updating bed status: ", error);
+            console.error("Error updating bed status:", error);
             toast({ variant: 'destructive', title: 'Error', description: 'Failed to update bed status.' });
+        } finally {
+            setStatusBed(null);
         }
     };
     
@@ -424,10 +508,6 @@ export default function HospitalDashboardPage() {
         }
     };
     
-    const formatBookingDate = (isoString?: string) => {
-        if (!isoString) return 'N/A';
-        return format(new Date(isoString), "MMM d, yyyy 'at' h:mm a");
-    }
 
   return (
     <>
@@ -436,6 +516,12 @@ export default function HospitalDashboardPage() {
         onClose={() => setBookingBed(null)}
         onBook={handleBookBed}
         bed={bookingBed?.bed ?? null}
+      />
+      <BedStatusDialog
+        isOpen={!!statusBed}
+        onClose={() => setStatusBed(null)}
+        onStatusChange={handleStatusChangeFromDialog}
+        bedInfo={statusBed}
       />
       <div className="p-4 md:p-8 pt-6 space-y-6">
         <div className="flex justify-between items-center">
@@ -485,7 +571,7 @@ export default function HospitalDashboardPage() {
                                             <Tooltip key={bed.id} delayDuration={100}>
                                                 <TooltipTrigger asChild>
                                                     <button
-                                                        onClick={() => handleBedStatusChange(section.id, bed)}
+                                                        onClick={() => handleBedClick(section.id, bed)}
                                                         className={cn(
                                                             "flex flex-col items-center justify-center aspect-square rounded-md border-2 transition-transform hover:scale-105",
                                                             config.color,
@@ -527,6 +613,5 @@ export default function HospitalDashboardPage() {
     </>
   );
 }
-
 
     
