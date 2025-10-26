@@ -156,7 +156,7 @@ function BookingDialog({
   const [startTime, setStartTime] = useState<string>('00:00');
   const [endDate, setEndDate] = useState<Date | undefined>();
   const [endTime, setEndTime] = useState<string>('00:00');
-
+  
   useEffect(() => {
     if (isOpen) {
       const defaultStart = startOfHour(new Date());
@@ -323,6 +323,7 @@ function BookingDialog({
   );
 }
 
+
 export default function HospitalDashboardPage() {
     const { user } = useAuth();
     const { toast } = useToast();
@@ -419,7 +420,7 @@ export default function HospitalDashboardPage() {
                 checkAndReleaseBeds(currentSections);
                 return currentSections;
             });
-        }, 60000); // Check every minute
+        }, 60000);
 
         return () => {
             unsubscribe();
@@ -454,7 +455,6 @@ export default function HospitalDashboardPage() {
                 const updateData: Partial<BedType> & { [key: string]: any } = { status: newStatus };
 
                 if (newStatus === 'available') {
-                    // This happens when 'cleaning' -> 'available'
                     availableBeds = Math.min(currentSectionData.totalBeds, availableBeds + 1);
                     updateData.patientName = null;
                     updateData.patientEmail = null;
@@ -462,8 +462,6 @@ export default function HospitalDashboardPage() {
                     updateData.bookingStartDate = null;
                     updateData.bookingEndDate = null;
                 } else if (newStatus === 'cleaning') {
-                     // This happens when 'booked' -> 'cleaning'
-                    // Available beds count does not change yet, but we clear patient data
                     updateData.patientName = null;
                     updateData.patientEmail = null;
                     updateData.patientUid = null;
@@ -496,6 +494,8 @@ export default function HospitalDashboardPage() {
             await runTransaction(db, async (transaction) => {
                 const sectionDoc = await transaction.get(sectionDocRef);
                 if (!sectionDoc.exists()) throw "Section does not exist!";
+                const bedDoc = await transaction.get(bedDocRef);
+                if (!bedDoc.exists() || bedDoc.data().status !== 'available') throw "Bed is no longer available.";
 
                 let availableBeds = sectionDoc.data().availableBeds - 1;
                 
@@ -511,9 +511,9 @@ export default function HospitalDashboardPage() {
             });
 
             toast({ title: 'Success', description: `Bed ${bed.bedNumber} booked for ${patient.displayName}.` });
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error booking bed:", error);
-            toast({ variant: 'destructive', title: 'Error', description: 'Failed to book bed.' });
+            toast({ variant: 'destructive', title: 'Error', description: error.message || 'Failed to book bed.' });
         } finally {
             setBookingBed(null);
         }
@@ -625,3 +625,5 @@ export default function HospitalDashboardPage() {
     </>
   );
 }
+
+    
