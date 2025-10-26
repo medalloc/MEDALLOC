@@ -1,98 +1,101 @@
 /**
  * @file Firestore Security Rules
- * @description This ruleset enforces a strict user-ownership model for user profiles and allows users to book and view bed bookings.
+ * @description This ruleset enforces a strict user-ownership model for user profiles and their associated hospital data.
  *
  * Data Structure:
- * - /users/{userId}: Stores public profile information for each user.
- * - /users/{userId}/sections/{sectionId}: Stores hospital sections for a hospital user.
- * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Stores individual beds within a hospital section.
+ * - /users/{userId}: Stores public profile information for each user.  Only the authenticated user can read/write their own profile.
+ * - /users/{userId}/sections/{sectionId}: Stores hospital sections for a hospital user. Only the owning hospital can manage its sections.
+ * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Stores individual beds within a hospital section. Only the owning hospital can manage beds.
  *
  * Key Security Decisions:
- * - User profiles are only readable and writable by the owning user.
- * - Hospital sections are only readable and writable by the owning hospital user.
- * - Beds within a hospital section can be booked by any authenticated user, with restrictions on status and ownership.
- * - Listing of users is disallowed for privacy reasons.
- *
- * Denormalization for Authorization:
- * - The 'patientUid' field in the Bed document is used to store the UID of the user who booked the bed, enabling direct authorization checks.
+ * - User profiles are private; only the authenticated user can access their own profile data.
+ * - Hospital users can manage sections and beds only under their user ID.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile information.
+     * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (get) User with matching UID can read their own profile.
-     * @allow (create) User with matching UID can create their own profile.
-     * @allow (update) User with matching UID can update their own profile.
-     * @allow (delete) User with matching UID can delete their own profile.
-     * @deny (get) User trying to read another user's profile.
-     * @deny (create) User trying to create a profile with a mismatched UID.
-     * @deny (update) User trying to update another user's profile.
-     * @deny (delete) User trying to delete another user's profile.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) - Authenticated user can create their own profile.
+     * @allow (get, update, delete) - Authenticated user can only access their own profile.
+     * @deny (create) - Unauthenticated user attempts to create a profile.
+     * @deny (get, update, delete) - Authenticated user attempts to access another user's profile.
+     * @principle Enforces document ownership for writes.
      */
     match /users/{userId} {
-      allow get: if isOwner(userId);
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return request.auth.uid == userId && resource != null;
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.uid == request.auth.uid;
-      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
-      allow delete: if isExistingOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to hospital sections within a user's profile.
+     * @description Controls access to hospital sections under a user profile.
      * @path /users/{userId}/sections/{sectionId}
-     * @allow (get) Hospital user with matching UID can read their own sections.
-     * @allow (create) Hospital user with matching UID can create sections under their profile.
-     * @allow (update) Hospital user with matching UID can update their own sections.
-     * @allow (delete) Hospital user with matching UID can delete their own sections.
-     * @deny (get) User trying to read another hospital's sections.
-     * @deny (create) User trying to create a section under another user's profile.
-     * @deny (update) User trying to update another hospital's sections.
-     * @deny (delete) User trying to delete another hospital's sections.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create, get, update, delete) - Hospital user can manage sections under their own user ID.
+     * @deny (create, get, update, delete) - Non-hospital user attempts to manage sections, or hospital user tries to manage sections under another user ID.
+     * @principle Enforces document ownership and authenticated user for hospital sections.
      */
     match /users/{userId}/sections/{sectionId} {
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+        function isSignedIn() {
+            return request.auth != null;
+        }
+
+        function isOwner(userId) {
+            return request.auth.uid == userId;
+        }
+
+        function isExistingOwner(userId) {
+            return request.auth.uid == userId && resource != null;
+        }
+
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isExistingOwner(userId);
+        allow delete: if isSignedIn() && isExistingOwner(userId);
     }
 
     /**
      * @description Controls access to beds within a hospital section.
      * @path /users/{userId}/sections/{sectionId}/beds/{bedId}
-     * @allow (get) Any authenticated user can read bed details.
-     * @allow (list) Hospital user can list all the bed.
-     * @allow (create) Hospital user with matching UID can create beds under their section.
-     * @allow (update) Only the hospital can change the status of bed from cleaning to available, the user can only change the patient name
-     * @allow (delete) Hospital user can delete a bed.
-     * @deny (create) User trying to create a bed under another user's section.
-     * @deny (update) User without matching UID trying to update a bed (unless they are booking it).
-     * @deny (delete) User trying to delete a bed under another user's section.
-     * @principle Allows booking by authenticated users and management by hospital users.
+     * @allow (create, get, update, delete) - Hospital user can manage beds under their own user ID and section.
+     * @deny (create, get, update, delete) - Non-hospital user attempts to manage beds, or hospital user tries to manage beds under another user ID or section.
+     * @principle Enforces document ownership and authenticated user for beds.
      */
     match /users/{userId}/sections/{sectionId}/beds/{bedId} {
-      allow get: if true;
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) || (isSignedIn() && (resource.data.status == 'available' && request.resource.data.status == 'booked' && request.resource.data.patientUid == request.auth.uid));
-      allow delete: if isExistingOwner(userId);
+        function isSignedIn() {
+            return request.auth != null;
+        }
+
+        function isOwner(userId) {
+            return request.auth.uid == userId;
+        }
+
+        function isExistingOwner(userId) {
+            return request.auth.uid == userId && resource != null;
+        }
+
+        allow get: if isSignedIn() && isOwner(userId);
+        allow list: if false;
+        allow create: if isSignedIn() && isOwner(userId);
+        allow update: if isSignedIn() && isExistingOwner(userId);
+        allow delete: if isSignedIn() && isExistingOwner(userId);
     }
-  }
-
-  function isSignedIn() {
-    return request.auth != null;
-  }
-
-  function isOwner(userId) {
-    return request.auth.uid == userId;
-  }
-
-  function isExistingOwner(userId) {
-    return isOwner(userId) && resource != null;
   }
 }
