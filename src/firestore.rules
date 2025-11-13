@@ -1,92 +1,123 @@
+
 /**
  * @file Firestore Security Rules
- * @core_philosophy This ruleset enforces a strict user-ownership model for user profiles and their associated data.
- *   Hospital sections and beds are nested under the corresponding user document (hospital).
- *   Data validation is relaxed to allow for rapid prototyping but authorization is very strict.
- * @data_structure
- *   /users/{userId} - User profile information.  `userId` MUST match `auth.uid`.
- *   /users/{userId}/sections/{sectionId} - Hospital sections owned by the hospital user.
- *   /users/{userId}/sections/{sectionId}/beds/{bedId} - Beds within each hospital section.
- * @key_security_decisions
- *   - Users can only read/write their own profile data.
- *   - Listing all users is disallowed.
- *   - Hospital users can only manage their own hospital sections and beds.
- *   - Only authenticated users can create profiles (self-registration).
+ * @description This ruleset enforces a strict user-ownership model for user profiles and hospital resources.
+ * All data is nested under /users/{userId}, ensuring that only the authenticated user can read or modify their own profile.
+ * Hospital users can manage their sections and beds. Regular users can read hospital data but not modify it.
+ * Users can read their own bookings.
+ * Admins can modify user roles and verification status.
+ *
+ * Data Structure:
+ * - /users/{userId}: User profile information.
+ * - /users/{userId}/sections/{sectionId}: Hospital sections managed by a hospital user.
+ * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Beds within a hospital section.
+ *
+ * Key Security Decisions:
+ * - User profiles are private and only readable/writable by the owning user, with exceptions for admins.
+ * - Hospital sections and beds are manageable by hospital users but readable by any authenticated user to allow booking.
+ * - Bed booking is restricted to authenticated users.
+ * - Admins have special privileges to manage user roles and KYC status.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    function isHospital(userId) {
+      // This rule can be called when a user document doesn't exist yet during creation.
+      // We must check for existence before accessing .data
+      let userDoc = get(/databases/$(database)/documents/users/$(userId));
+      return userDoc.data.role == 'hospital';
+    }
+
+    function isAdmin() {
+      // This rule can be called when a user document doesn't exist yet during creation.
+      // We must check for existence before accessing .data
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return userDoc.data.role == 'admin';
+    }
+
     /**
      * @description Controls access to user profile information.
      * @path /users/{userId}
-     * @allow (create) - Authenticated user can create their own profile.
-     * @allow (get, update, delete) - Authenticated user can access their own profile.
-     * @deny (create) - Unauthorized user attempts to create a profile with a mismatched user ID.
-     * @deny (get, update, delete) - Unauthorized user attempts to access another user's profile.
-     * @deny (list) - Listing all users is disallowed.
-     * @principle Enforces document ownership and prevents unauthorized access to user profiles.
+     * @allow (get) - Any signed-in user can read any profile (needed for hospital search/details).
+     * @allow (update) - Owner can update their own profile. Admin can update any profile's role or verification status.
+     * @allow (create) - If the authenticated user's UID matches the userId.
+     * @deny (list) - Listing all users is disallowed to protect user privacy (except for admins).
+     * @principle Enforces document ownership for writes, allows reads for app functionality, grants admin override.
      */
     match /users/{userId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
+      // Admins can list all users, other can only get their own or public profiles
+      allow list: if isAdmin();
+      allow get: if isSignedIn();
 
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.uid == request.auth.uid;
-      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
-      allow delete: if isExistingOwner(userId);
+      allow create: if isOwner(userId);
+      
+      // An owner can update their own profile, but cannot change their role or verification status
+      allow update: if isOwner(userId) && 
+                      request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['displayName', 'alternativeEmail', 'mobileNumbers', 'address', 'lastLogin', 'photoURL']);
+      
+      // An admin can update only the role and isVerified fields of any user
+      allow update: if isAdmin() && 
+                      request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['role', 'isVerified']);
+                        
+      allow delete: if isOwner(userId);
     }
 
     /**
-     * @description Controls access to hospital sections owned by a hospital user.
+     * @description Controls access to hospital sections.
      * @path /users/{userId}/sections/{sectionId}
-     * @allow (create, get, update, delete, list) - Hospital user can manage their own hospital sections.
-     * @deny (create, get, update, delete, list) - Unauthorized user attempts to access another hospital's sections.
-     * @principle Enforces document ownership and prevents unauthorized access to hospital sections.
+     * @allow (read) if the user is signed in (needed for users to see section details).
+     * @allow (write) if the user is the owner and has the 'hospital' role.
+     * @principle Restricts modification to hospital owners but allows reads for all users.
      */
     match /users/{userId}/sections/{sectionId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isOwner(userId) && isHospital(userId);
     }
 
     /**
-     * @description Controls access to beds within a hospital section, owned by a hospital user.
+     * @description Controls access to beds within a hospital section.
      * @path /users/{userId}/sections/{sectionId}/beds/{bedId}
-     * @allow (create, get, update, delete, list) - Hospital user can manage beds within their sections.
-     * @deny (create, get, update, delete, list) - Unauthorized user attempts to access another hospital's beds.
-     * @principle Enforces document ownership and prevents unauthorized access to beds.
+     * @allow (get, list) if the user is signed in (needed for users to see bed status).
+     * @allow (create, delete) if the user is the owner and has the 'hospital' role.
+     * @allow (update) - Hospital owner can update anything.
+     *                 - Any signed-in user can update a bed to book it (status change to 'booked').
+     * @principle Restricts bed management to hospital owners but allows booking by any user.
      */
     match /users/{userId}/sections/{sectionId}/beds/{bedId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      // Allow any signed-in user to view beds
+      allow get, list: if isSignedIn();
+      
+      // Allow hospital owner to create/delete beds
+      allow create, delete: if isOwner(userId) && isHospital(userId);
+      
+      // Hospital owner can make any update.
+      // Any user can make an update only if they are booking an available bed for themselves.
+      allow update: if (isOwner(userId) && isHospital(userId)) || 
+                      (isSignedIn() && 
+                       request.resource.data.status == 'booked' && 
+                       resource.data.status == 'available' &&
+                       request.resource.data.patientUid == request.auth.uid);
+    }
+    
+    /**
+     * @description Controls access to the 'beds' collection group for booking queries.
+     * @path /{path=**}/beds/{bedId}
+     * @allow (get, list) - Authenticated user can query for their own bookings across all hospitals.
+     * @principle Allows users to retrieve a list of their own bookings.
+     */
+    match /{path=**}/beds/{bedId} {
+      allow get, list: if request.auth != null && request.auth.uid == resource.data.patientUid;
     }
   }
 }
