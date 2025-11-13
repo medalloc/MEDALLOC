@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { Loader2, Menu, LogOut, User as UserIcon, Home } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -32,6 +32,10 @@ function SidebarMenu() {
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="w-[280px]">
+        <SheetHeader>
+            <SheetTitle className="sr-only">Menu</SheetTitle>
+            <SheetDescription className="sr-only">A navigation menu for the user dashboard.</SheetDescription>
+        </SheetHeader>
         <div className="py-4">
           <Card>
             <CardContent className="p-2">
