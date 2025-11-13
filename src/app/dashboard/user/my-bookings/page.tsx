@@ -4,7 +4,7 @@
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useEffect, useState } from 'react';
-import { collectionGroup, query, where, onSnapshot, getDoc } from 'firebase/firestore';
+import { collectionGroup, query, where, onSnapshot, getDoc, doc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Bed, Building, Calendar, Clock } from 'lucide-react';
@@ -38,9 +38,9 @@ export default function MyBookingsPage() {
 
     const unsubscribe = onSnapshot(q, async (querySnapshot) => {
         try {
-            const bookingsPromises = querySnapshot.docs.map(async (doc) => {
-                const data = doc.data() as BedType;
-                const pathParts = doc.ref.path.split('/');
+            const bookingsPromises = querySnapshot.docs.map(async (bedDoc) => {
+                const data = bedDoc.data() as BedType;
+                const pathParts = bedDoc.ref.path.split('/');
                 const hospitalId = pathParts[1];
                 const sectionId = pathParts[3];
 
@@ -48,20 +48,16 @@ export default function MyBookingsPage() {
                 let sectionName = 'Unknown Section';
                 
                 try {
-                    const hospitalDocRef = doc.ref.parent.parent?.parent?.parent;
-                    if(hospitalDocRef) {
-                        const hospitalDoc = await getDoc(hospitalDocRef);
-                        if (hospitalDoc.exists()) {
-                            hospitalName = hospitalDoc.data().displayName || 'Unnamed Hospital';
-                        }
+                    const hospitalDocRef = doc(db, 'users', hospitalId);
+                    const hospitalDoc = await getDoc(hospitalDocRef);
+                    if (hospitalDoc.exists()) {
+                        hospitalName = hospitalDoc.data().displayName || 'Unnamed Hospital';
                     }
 
-                    const sectionDocRef = doc.ref.parent.parent;
-                    if(sectionDocRef) {
-                        const sectionDoc = await getDoc(sectionDocRef);
-                        if (sectionDoc.exists()) {
-                            sectionName = sectionDoc.data().name || 'Unnamed Section';
-                        }
+                    const sectionDocRef = doc(db, 'users', hospitalId, 'sections', sectionId);
+                    const sectionDoc = await getDoc(sectionDocRef);
+                    if (sectionDoc.exists()) {
+                        sectionName = sectionDoc.data().name || 'Unnamed Section';
                     }
                 } catch(e) {
                     console.error("Error fetching parent details:", e);
@@ -69,7 +65,7 @@ export default function MyBookingsPage() {
 
                 return {
                     ...data,
-                    id: doc.id,
+                    id: bedDoc.id,
                     hospitalId,
                     sectionId,
                     hospitalName,
@@ -89,7 +85,7 @@ export default function MyBookingsPage() {
     }, (error) => {
         if (error.code === 'permission-denied') {
             const permissionError = new FirestorePermissionError({
-              path: bedsRef.path,
+              path: `beds where patientUid == ${user.uid}`,
               operation: 'list',
             });
             errorEmitter.emit('permission-error', permissionError);
