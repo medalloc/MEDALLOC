@@ -50,7 +50,7 @@ export default function RootPage() {
 
       <main className="flex-1">
         {/* Hero Section */}
-        <section className="relative h-[60vh] flex items-center justify-center text-center">
+        <section className="relative h-[50vh] flex items-center justify-center text-center">
           {heroImage && (
             <Image
               src={heroImage.imageUrl}
@@ -74,7 +74,7 @@ export default function RootPage() {
                 <Link href="/register">Get Started</Link>
               </Button>
               <Button asChild variant="secondary" size="lg">
-                 <Link href="/login">Hospital Login</Link>
+                 <Link href="/login">Get service</Link>
               </Button>
             </div>
           </div>
