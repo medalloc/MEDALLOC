@@ -1,10 +1,15 @@
 
+'use client';
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Bed, Hospital, UserCheck, Search, LayoutGrid } from 'lucide-react';
 import placeholderImage from '@/lib/placeholder-images.json';
+import { AuthDialog } from '@/components/auth-dialog';
+import { useAuth } from '@/hooks/use-auth';
+import { UserNav } from '@/components/user-nav';
 
 const features = [
   {
@@ -31,6 +36,7 @@ const features = [
 
 export default function RootPage() {
   const heroImage = placeholderImage.placeholderImages.find(p => p.id === 'login-hero');
+  const { user } = useAuth();
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -41,9 +47,7 @@ export default function RootPage() {
             <span className="font-bold text-lg">MedAlloc</span>
           </div>
           <nav>
-            <Button asChild>
-              <Link href="/login">Login</Link>
-            </Button>
+            { user ? <UserNav /> : <AuthDialog /> }
           </nav>
         </div>
       </header>
@@ -71,10 +75,10 @@ export default function RootPage() {
             </p>
             <div className="mt-8 flex justify-center gap-4">
               <Button asChild size="lg">
-                <Link href="/register">Get Started</Link>
+                <Link href="/dashboard">Get Started</Link>
               </Button>
               <Button asChild variant="secondary" size="lg">
-                 <Link href="/login">Get service</Link>
+                 <Link href="/dashboard">Get service</Link>
               </Button>
             </div>
           </div>
