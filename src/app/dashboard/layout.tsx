@@ -37,7 +37,7 @@ export default function DashboardLayout({
             href="/dashboard"
             className="flex items-center gap-2 text-lg font-semibold md:text-base"
           >
-            <span className="font-headline font-bold text-foreground">MEDALLOC</span>
+            <span className="font-headline font-bold text-primary">MEDALLOC</span>
           </a>
           <div className="ml-auto flex items-center gap-4">
             <ThemeToggle />
