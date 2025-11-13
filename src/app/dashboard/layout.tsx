@@ -3,9 +3,71 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2 } from 'lucide-react';
-import { UserNav } from '@/components/user-nav';
+import { Loader2, Menu, LogOut, User as UserIcon } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
+import Link from 'next/link';
+
+function SidebarMenu() {
+  const router = useRouter();
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    router.push('/');
+  };
+
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="ghost" size="icon">
+          <Menu />
+          <span className="sr-only">Open menu</span>
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="left">
+        <SheetHeader>
+          <SheetTitle className="font-headline font-bold text-primary">MEDALLOC</SheetTitle>
+        </SheetHeader>
+        <div className="py-4">
+          <Card>
+            <CardContent className="p-2">
+              <nav className="flex flex-col gap-1">
+                <Link href="/dashboard/profile" passHref>
+                   <Button variant="ghost" className="w-full justify-start">
+                    <UserIcon className="mr-2" />
+                    Profile
+                  </Button>
+                </Link>
+                <div className="flex items-center justify-between rounded-lg hover:bg-accent">
+                   <Button variant="ghost" className="w-full justify-start" asChild>
+                     <div>
+                       <UserIcon className="mr-2 invisible" /> {/* Placeholder for alignment */}
+                       <span>Theme</span>
+                     </div>
+                   </Button>
+                  <div className="pr-2">
+                    <ThemeToggle />
+                  </div>
+                </div>
+                <Separator className="my-1" />
+                <Button variant="ghost" className="w-full justify-start" onClick={handleSignOut}>
+                  <LogOut className="mr-2" />
+                  Logout
+                </Button>
+              </nav>
+            </CardContent>
+          </Card>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 
 export default function DashboardLayout({
   children,
@@ -33,16 +95,10 @@ export default function DashboardLayout({
     <div className="flex min-h-screen w-full flex-col">
       <header className="sticky top-0 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 z-50">
         <nav className="flex items-center w-full">
-          <a
-            href="/dashboard"
-            className="flex items-center gap-2 text-lg font-semibold md:text-base"
-          >
-            <span className="font-headline font-bold text-primary">MEDALLOC</span>
-          </a>
-          <div className="ml-auto flex items-center gap-4">
-            <ThemeToggle />
-            <UserNav />
-          </div>
+            <SidebarMenu />
+            <div className="flex items-center gap-2 text-lg font-semibold md:text-base ml-4">
+                 <span className="font-headline font-bold text-primary">MEDALLOC</span>
+            </div>
         </nav>
       </header>
       <main className="flex-1 bg-muted/40">
