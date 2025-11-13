@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { Loader2, Menu, LogOut, User as UserIcon, Home } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -31,31 +31,50 @@ function SidebarMenu() {
           <span className="sr-only">Open menu</span>
         </Button>
       </SheetTrigger>
-      <SheetContent side="left">
-        <SheetHeader>
-          <SheetTitle className="font-headline font-bold text-primary">MEDALLOC</SheetTitle>
-        </SheetHeader>
+      <SheetContent side="left" className="w-[280px]">
         <div className="py-4">
           <Card>
             <CardContent className="p-2">
-              <nav className="flex flex-col gap-1">
-                <div className="flex items-center justify-between rounded-lg hover:bg-accent">
-                   <Button variant="ghost" className="w-full justify-start" asChild>
-                     <div>
-                       <UserIcon className="mr-2 invisible" /> {/* Placeholder for alignment */}
-                       <span>Theme</span>
-                     </div>
-                   </Button>
-                  <div className="pr-2">
-                    <ThemeToggle />
-                  </div>
-                </div>
-                <Separator className="my-1" />
-                <Button variant="ghost" className="w-full justify-start" onClick={handleSignOut}>
-                  <LogOut className="mr-2" />
-                  Logout
-                </Button>
-              </nav>
+              <div className="flex items-center justify-around">
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                       <Button asChild variant="ghost" size="icon">
+                        <Link href="/dashboard/profile">
+                          <UserIcon />
+                          <span className="sr-only">Profile</span>
+                        </Link>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Profile</p>
+                    </TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div>
+                        <ThemeToggle />
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Toggle Theme</p>
+                    </TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button variant="ghost" size="icon" onClick={handleSignOut}>
+                        <LogOut />
+                        <span className="sr-only">Logout</span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Logout</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -110,19 +129,6 @@ export default function DashboardLayout({
                   </TooltipTrigger>
                   <TooltipContent>
                     <p>Dashboard</p>
-                  </TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button asChild variant="ghost" size="icon">
-                      <Link href="/dashboard/profile">
-                        <UserIcon />
-                        <span className="sr-only">Profile</span>
-                      </Link>
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>Profile</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
