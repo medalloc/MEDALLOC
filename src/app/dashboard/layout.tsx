@@ -4,8 +4,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Menu, LogOut, User as UserIcon, Home } from 'lucide-react';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,9 +13,11 @@ import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import Link from 'next/link';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { useTheme } from 'next-themes';
 
 function SidebarMenu() {
   const router = useRouter();
+  const { setTheme } = useTheme();
 
   const handleSignOut = async () => {
     await signOut(auth);
@@ -44,12 +45,25 @@ function SidebarMenu() {
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <div>
-                        <ThemeToggle />
-                      </div>
+                      <Button variant="ghost" size="icon" onClick={() => setTheme('light')}>
+                        <Sun />
+                        <span className="sr-only">Light Mode</span>
+                      </Button>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>Toggle Theme</p>
+                      <p>Light Mode</p>
+                    </TooltipContent>
+                  </Tooltip>
+                  
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button variant="ghost" size="icon" onClick={() => setTheme('dark')}>
+                        <Moon />
+                        <span className="sr-only">Dark Mode</span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Dark Mode</p>
                     </TooltipContent>
                   </Tooltip>
 
