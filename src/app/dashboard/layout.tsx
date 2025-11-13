@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon, Search, BookMarked } from 'lucide-react';
+import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon, Search, BookMarked, Hospital, Users } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +18,7 @@ import { useTheme } from 'next-themes';
 function SidebarMenu() {
   const router = useRouter();
   const { setTheme } = useTheme();
+  const { userData } = useAuth();
 
   const handleSignOut = async () => {
     await signOut(auth);
@@ -59,6 +60,50 @@ function SidebarMenu() {
                     </Button>
                 </CardContent>
             </Card>
+
+            {(userData?.role === 'hospital' || userData?.role === 'admin') && (
+              <Card>
+                  <CardHeader className="p-4">
+                      <CardTitle className="text-base">Hospital Access</CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-4 pt-0 space-y-2">
+                      <Button asChild variant="ghost" className="w-full justify-start">
+                          <Link href="/dashboard/hospital">
+                              <LayoutGrid className="mr-2 h-4 w-4" />
+                              Dashboard
+                          </Link>
+                      </Button>
+                      <Button asChild variant="ghost" className="w-full justify-start">
+                          <Link href="/dashboard/hospital/manage-sections-and-beds">
+                              <Bed className="mr-2 h-4 w-4" />
+                              Manage Sections
+                          </Link>
+                      </Button>
+                  </CardContent>
+              </Card>
+            )}
+
+            {userData?.role === 'admin' && (
+               <Card>
+                  <CardHeader className="p-4">
+                      <CardTitle className="text-base">Admin Access</CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-4 pt-0 space-y-2">
+                      <Button asChild variant="ghost" className="w-full justify-start">
+                          <Link href="/dashboard/admin">
+                              <LayoutGrid className="mr-2 h-4 w-4" />
+                              Dashboard
+                          </Link>
+                      </Button>
+                      <Button asChild variant="ghost" className="w-full justify-start">
+                          <Link href="/dashboard/admin/manage-users">
+                              <Users className="mr-2 h-4 w-4" />
+                              Manage Users
+                          </Link>
+                      </Button>
+                  </CardContent>
+              </Card>
+            )}
 
             <Card>
                 <CardContent className="p-2">
