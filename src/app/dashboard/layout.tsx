@@ -33,9 +33,10 @@ function SidebarMenu() {
       </SheetTrigger>
       <SheetContent side="left" className="w-[280px]">
         <SheetHeader>
-            <SheetTitle className="sr-only">Menu</SheetTitle>
+            <SheetTitle>MEDALLOC</SheetTitle>
             <SheetDescription className="sr-only">A navigation menu for the user dashboard.</SheetDescription>
         </SheetHeader>
+        <Separator className="my-4" />
         <div className="py-4">
           <Card>
             <CardContent className="p-2">
