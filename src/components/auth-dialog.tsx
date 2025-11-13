@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -83,11 +83,11 @@ const PasswordStrengthMeter = ({ password }: { password?: string }) => {
 
     if (!password) return null;
 
-    return <Progress value={strength} indicatorClassName={cn('transition-all', color)} className="h-1" />;
+    return <Progress value={strength} indicatorClassName={color} className="h-1" />;
 };
 
 
-export function AuthDialog() {
+export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [showVerificationInfo, setShowVerificationInfo] = useState(false);
@@ -268,7 +268,7 @@ export function AuthDialog() {
     <>
     <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">Login / Signup</Button>
+        {trigger || <Button variant="outline">Login / Signup</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>

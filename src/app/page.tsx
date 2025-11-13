@@ -2,7 +2,6 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Bed, UserCheck, Search, LayoutGrid } from 'lucide-react';
@@ -10,6 +9,7 @@ import placeholderImage from '@/lib/placeholder-images.json';
 import { AuthDialog } from '@/components/auth-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { UserNav } from '@/components/user-nav';
+import Link from 'next/link';
 
 const features = [
   {
@@ -45,7 +45,7 @@ export default function RootPage() {
           <div className="flex items-center gap-2">
             <span className="font-bold text-lg text-primary">MEDALLOC</span>
           </div>
-          <nav>
+          <nav className="pr-4">
             { user ? <UserNav /> : <AuthDialog /> }
           </nav>
         </div>
@@ -73,12 +73,8 @@ export default function RootPage() {
               MedAlloc provides a centralized platform for hospitals to manage bed allocation and for patients to find and book beds seamlessly.
             </p>
             <div className="mt-8 flex justify-center gap-4">
-              <Button asChild size="lg">
-                <Link href="/dashboard">Get Started</Link>
-              </Button>
-              <Button asChild variant="secondary" size="lg">
-                 <Link href="/dashboard">Get service</Link>
-              </Button>
+              <AuthDialog trigger={<Button size="lg">Get Started</Button>} />
+              <AuthDialog trigger={<Button variant="secondary" size="lg">Get service</Button>} />
             </div>
           </div>
         </section>
