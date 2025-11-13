@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Menu, LogOut, User as UserIcon } from 'lucide-react';
+import { Loader2, Menu, LogOut, User as UserIcon, Home } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import Link from 'next/link';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 function SidebarMenu() {
   const router = useRouter();
@@ -38,12 +39,6 @@ function SidebarMenu() {
           <Card>
             <CardContent className="p-2">
               <nav className="flex flex-col gap-1">
-                <Link href="/dashboard/profile" passHref>
-                   <Button variant="ghost" className="w-full justify-start">
-                    <UserIcon className="mr-2" />
-                    Profile
-                  </Button>
-                </Link>
                 <div className="flex items-center justify-between rounded-lg hover:bg-accent">
                    <Button variant="ghost" className="w-full justify-start" asChild>
                      <div>
@@ -95,10 +90,42 @@ export default function DashboardLayout({
   return (
     <div className="flex min-h-screen w-full flex-col">
       <header className="sticky top-0 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 z-50">
-        <nav className="flex items-center w-full">
-            <SidebarMenu />
-            <div className="flex items-center gap-2 text-lg font-semibold md:text-base ml-4">
-                 <span className="font-headline font-bold text-primary">MEDALLOC</span>
+        <nav className="flex items-center w-full justify-between">
+            <div className="flex items-center gap-4">
+                <SidebarMenu />
+                <div className="flex items-center gap-2 text-lg font-semibold md:text-base">
+                    <span className="font-headline font-bold text-primary">MEDALLOC</span>
+                </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button asChild variant="ghost" size="icon">
+                      <Link href="/dashboard">
+                        <Home />
+                        <span className="sr-only">Dashboard</span>
+                      </Link>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Dashboard</p>
+                  </TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button asChild variant="ghost" size="icon">
+                      <Link href="/dashboard/profile">
+                        <UserIcon />
+                        <span className="sr-only">Profile</span>
+                      </Link>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Profile</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
         </nav>
       </header>
