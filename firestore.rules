@@ -1,9 +1,11 @@
+
 /**
  * @file Firestore Security Rules
  * @description This ruleset enforces a strict user-ownership model for user profiles and hospital resources.
  * All data is nested under /users/{userId}, ensuring that only the authenticated user can read or modify their own profile.
  * Hospital users can manage their sections and beds. Regular users can read hospital data but not modify it.
  * Users can read their own bookings.
+ * Admins can modify user roles and verification status.
  *
  * Data Structure:
  * - /users/{userId}: User profile information.
@@ -11,9 +13,10 @@
  * - /users/{userId}/sections/{sectionId}/beds/{bedId}: Beds within a hospital section.
  *
  * Key Security Decisions:
- * - User profiles are private and only readable/writable by the owning user.
+ * - User profiles are private and only readable/writable by the owning user, with exceptions for admins.
  * - Hospital sections and beds are manageable by hospital users but readable by any authenticated user to allow booking.
  * - Bed booking is restricted to authenticated users.
+ * - Admins have special privileges to manage user roles and KYC status.
  */
 rules_version = '2';
 service cloud.firestore {
@@ -31,20 +34,36 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(userId)).data.role == 'hospital';
     }
 
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
     /**
      * @description Controls access to user profile information.
      * @path /users/{userId}
      * @allow (get) - Any signed-in user can read any profile (needed for hospital search/details).
-     * @allow (update, delete) if the user is the owner of the profile.
-     * @allow (create) if the authenticated user's UID matches the userId.
-     * @deny (list) - Listing all users is disallowed to protect user privacy.
-     * @principle Enforces document ownership for writes, but allows reads for app functionality.
+     * @allow (update) - Owner can update their own profile. Admin can update any profile's role or verification status.
+     * @allow (create) - If the authenticated user's UID matches the userId.
+     * @deny (list) - Listing all users is disallowed to protect user privacy (except for admins).
+     * @principle Enforces document ownership for writes, allows reads for app functionality, grants admin override.
      */
     match /users/{userId} {
+      // Admins can list all users, other can only get their own or public profiles
+      allow list: if isAdmin();
       allow get: if isSignedIn();
-      allow list: if false; // User listing is not permitted.
+
       allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
+      
+      // An owner can update their own profile, but cannot change their role or verification status
+      allow update: if isOwner(userId) && 
+                      request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['displayName', 'alternativeEmail', 'mobileNumbers', 'address', 'lastLogin', 'photoURL']);
+      
+      // An admin can update only the role and isVerified fields of any user
+      allow update: if isAdmin() && 
+                      request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['role', 'isVerified']);
+                        
       allow delete: if isOwner(userId);
     }
 

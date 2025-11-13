@@ -87,13 +87,20 @@ const PasswordStrengthMeter = ({ password }: { password?: string }) => {
 };
 
 
-export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
+export function AuthDialog({ trigger, onOpenChange }: { trigger?: ReactNode, onOpenChange?: (open: boolean) => void }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [showVerificationInfo, setShowVerificationInfo] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const { toast } = useToast();
   const router = useRouter();
+
+  const handleOpenChange = (open: boolean) => {
+    setIsDialogOpen(open);
+    if (onOpenChange) {
+      onOpenChange(open);
+    }
+  }
 
   const loginForm = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -113,7 +120,7 @@ export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
   const watchRegisterPassword = registerForm.watch('password');
 
   const handleAuthSuccess = () => {
-    setIsDialogOpen(false);
+    handleOpenChange(false);
     router.push('/dashboard');
     router.refresh();
   };
@@ -134,6 +141,7 @@ export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
           email: authUser.email,
           photoURL: authUser.photoURL,
           role: 'user',
+          isVerified: false,
           createdAt: serverTimestamp(),
           lastLogin: serverTimestamp(),
         };
@@ -218,6 +226,7 @@ export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
         email: authUser.email,
         photoURL: authUser.photoURL,
         role: 'user',
+        isVerified: false,
         createdAt: serverTimestamp(),
         lastLogin: serverTimestamp(),
       };
@@ -226,7 +235,7 @@ export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
           errorEmitter.emit('permission-error', permissionError);
         });
       
-      setIsDialogOpen(false);
+      handleOpenChange(false);
       setShowVerificationInfo(true);
       registerForm.reset();
 
@@ -266,7 +275,7 @@ export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
 
   return (
     <>
-    <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+    <Dialog open={isDialogOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         {trigger || <Button variant="outline">Login / Signup</Button>}
       </DialogTrigger>
@@ -328,7 +337,7 @@ export function AuthDialog({ trigger }: { trigger?: ReactNode }) {
                         </FormItem>
                       )}
                     />
-                     <Button variant="link" type="button" onClick={() => { setIsDialogOpen(false); setShowForgotPassword(true); }} className="p-0 h-auto text-sm">
+                     <Button variant="link" type="button" onClick={() => { handleOpenChange(false); setShowForgotPassword(true); }} className="p-0 h-auto text-sm">
                         Forgot Password?
                     </Button>
                   </div>

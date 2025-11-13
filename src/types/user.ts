@@ -14,6 +14,7 @@ export interface UserProfile {
     zip?: string;
   };
   role: 'user' | 'admin' | 'hospital';
+  isVerified?: boolean;
   createdAt: any; // Firestore Timestamp
   lastLogin: any; // Firestore Timestamp
 }
@@ -35,6 +36,3 @@ export interface Bed {
   bookingStartDate?: string; // ISO 8601 string
   bookingEndDate?: string; // ISO 8601 string
 }
-
-
-    

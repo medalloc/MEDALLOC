@@ -10,6 +10,7 @@ import { AuthDialog } from '@/components/auth-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { UserNav } from '@/components/user-nav';
 import Link from 'next/link';
+import { useState } from 'react';
 
 const features = [
   {
@@ -37,6 +38,7 @@ const features = [
 export default function RootPage() {
   const heroImage = placeholderImage.placeholderImages.find(p => p.id === 'login-hero');
   const { user } = useAuth();
+  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -46,7 +48,7 @@ export default function RootPage() {
             <span className="font-bold text-lg text-primary">MEDALLOC</span>
           </div>
           <nav className="pr-4">
-            { user ? <UserNav /> : <AuthDialog /> }
+            { user ? <UserNav /> : <AuthDialog trigger={<Button>Login</Button>} onOpenChange={setIsAuthDialogOpen} /> }
           </nav>
         </div>
       </header>
@@ -73,8 +75,8 @@ export default function RootPage() {
               MedAlloc provides a centralized platform for hospitals to manage bed allocation and for patients to find and book beds seamlessly.
             </p>
             <div className="mt-8 flex justify-center gap-4">
-              <AuthDialog trigger={<Button size="lg">Get Started</Button>} />
-              <AuthDialog trigger={<Button variant="secondary" size="lg">Get service</Button>} />
+               <AuthDialog trigger={<Button size="lg">Get Started</Button>} onOpenChange={setIsAuthDialogOpen} />
+               <AuthDialog trigger={<Button variant="secondary" size="lg">Get service</Button>} onOpenChange={setIsAuthDialogOpen} />
             </div>
           </div>
         </section>

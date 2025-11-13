@@ -52,6 +52,10 @@
           "enum": ["user", "admin", "hospital"],
           "description": "The role assigned to the user."
         },
+        "isVerified": {
+            "type": "boolean",
+            "description": "Whether the user has completed KYC verification."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -131,5 +135,3 @@
     }
   }
 }
-
-    

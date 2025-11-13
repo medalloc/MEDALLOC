@@ -1,10 +1,10 @@
 
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon, Search, BookMarked, Hospital, Users, Bed, LayoutGrid } from 'lucide-react';
+import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon, Search, BookMarked, Hospital, Users, Bed, LayoutGrid, ShieldCheck } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,6 +14,16 @@ import { auth } from '@/lib/firebase';
 import Link from 'next/link';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTheme } from 'next-themes';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+
 
 function SidebarMenu() {
   const router = useRouter();
@@ -101,6 +111,12 @@ function SidebarMenu() {
                               Manage Users
                           </Link>
                       </Button>
+                       <Button asChild variant="ghost" className="w-full justify-start">
+                          <Link href="/dashboard/admin/verify-users">
+                              <ShieldCheck className="mr-2 h-4 w-4" />
+                              Verify Users
+                          </Link>
+                      </Button>
                   </CardContent>
               </Card>
             )}
@@ -154,6 +170,39 @@ function SidebarMenu() {
   );
 }
 
+function KycButton() {
+  const { userData } = useAuth();
+  const [isAlertOpen, setIsAlertOpen] = useState(false);
+
+  if (userData?.isVerified) {
+    return (
+      <Button variant="secondary" disabled className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 cursor-not-allowed">
+        <ShieldCheck className="mr-2 h-4 w-4" />
+        Verified
+      </Button>
+    )
+  }
+
+  return (
+    <>
+      <Button variant="outline" onClick={() => setIsAlertOpen(true)}>Complete KYC</Button>
+      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>KYC Process</AlertDialogTitle>
+            <AlertDialogDescription>
+              Thank you for your interest. To complete the KYC process, our team will contact you soon.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setIsAlertOpen(false)}>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
 
 export default function DashboardLayout({
   children,
@@ -188,6 +237,7 @@ export default function DashboardLayout({
                 </div>
             </div>
             <div className="flex items-center gap-2">
+              <KycButton />
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
