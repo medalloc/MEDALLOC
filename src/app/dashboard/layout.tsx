@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon, Search, BookMarked, Hospital, Users } from 'lucide-react';
+import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon, Search, BookMarked, Hospital, Users, Bed, LayoutGrid } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
