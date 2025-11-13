@@ -4,10 +4,10 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon } from 'lucide-react';
+import { Loader2, Menu, LogOut, User as UserIcon, Home, Sun, Moon, Search, BookMarked } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
@@ -38,50 +38,71 @@ function SidebarMenu() {
             <SheetDescription className="sr-only">A navigation menu for the user dashboard.</SheetDescription>
         </SheetHeader>
         <Separator className="my-4" />
-        <div className="py-4">
-          <Card>
-            <CardContent className="p-2">
-              <div className="flex items-center justify-around">
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button variant="ghost" size="icon" onClick={() => setTheme('light')}>
-                        <Sun />
-                        <span className="sr-only">Light Mode</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Light Mode</p>
-                    </TooltipContent>
-                  </Tooltip>
-                  
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button variant="ghost" size="icon" onClick={() => setTheme('dark')}>
-                        <Moon />
-                        <span className="sr-only">Dark Mode</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Dark Mode</p>
-                    </TooltipContent>
-                  </Tooltip>
 
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button variant="ghost" size="icon" onClick={handleSignOut}>
-                        <LogOut />
-                        <span className="sr-only">Logout</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Logout</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="space-y-4 py-4">
+            <Card>
+                <CardHeader className="p-4">
+                    <CardTitle className="text-base">Services</CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-0 space-y-2">
+                    <Button asChild variant="ghost" className="w-full justify-start">
+                        <Link href="/dashboard/user">
+                            <Search className="mr-2 h-4 w-4" />
+                            Find a Hospital
+                        </Link>
+                    </Button>
+                     <Button asChild variant="ghost" className="w-full justify-start">
+                        <Link href="/dashboard/user/my-bookings">
+                            <BookMarked className="mr-2 h-4 w-4" />
+                            My Bookings
+                        </Link>
+                    </Button>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardContent className="p-2">
+                <div className="flex items-center justify-around">
+                    <TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" onClick={() => setTheme('light')}>
+                            <Sun />
+                            <span className="sr-only">Light Mode</span>
+                        </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                        <p>Light Mode</p>
+                        </TooltipContent>
+                    </Tooltip>
+                    
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" onClick={() => setTheme('dark')}>
+                            <Moon />
+                            <span className="sr-only">Dark Mode</span>
+                        </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                        <p>Dark Mode</p>
+                        </TooltipContent>
+                    </Tooltip>
+
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" onClick={handleSignOut}>
+                            <LogOut />
+                            <span className="sr-only">Logout</span>
+                        </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                        <p>Logout</p>
+                        </TooltipContent>
+                    </Tooltip>
+                    </TooltipProvider>
+                </div>
+                </CardContent>
+            </Card>
         </div>
       </SheetContent>
     </Sheet>
