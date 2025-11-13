@@ -44,20 +44,6 @@ function SidebarMenu() {
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                       <Button asChild variant="ghost" size="icon">
-                        <Link href="/dashboard/profile">
-                          <UserIcon />
-                          <span className="sr-only">Profile</span>
-                        </Link>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Profile</p>
-                    </TooltipContent>
-                  </Tooltip>
-
-                  <Tooltip>
-                    <TooltipTrigger asChild>
                       <div>
                         <ThemeToggle />
                       </div>
@@ -136,6 +122,19 @@ export default function DashboardLayout({
                     <p>Dashboard</p>
                   </TooltipContent>
                 </Tooltip>
+                 <Tooltip>
+                    <TooltipTrigger asChild>
+                       <Button asChild variant="ghost" size="icon">
+                        <Link href="/dashboard/profile">
+                          <UserIcon />
+                          <span className="sr-only">Profile</span>
+                        </Link>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Profile</p>
+                    </TooltipContent>
+                  </Tooltip>
               </TooltipProvider>
             </div>
         </nav>
